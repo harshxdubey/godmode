@@ -17,7 +17,7 @@ Only real, observed evidence goes here. Nothing in this file is simulated.
 ## Phase 2 · Real-time 3D planet — 15 Dec 2026
 
 ### Built
-- Git: repo initialised, Phase 1 committed as `e578599`, tagged `phase-1` (no secrets; `.vercel/` and `.env*` ignored). Phase 2 is **not committed yet**.
+- Git: repo initialised, Phase 1 committed as `e578599`, tagged `phase-1` (no secrets; `.vercel/` and `.env*` ignored). Phase 2 committed as `f84af15`, tagged `phase-2`.
 - Packages (exact, compatibility checked first): three 0.187.0, @react-three/fiber 9.8.2 (peer react >=19 <19.4 ✓ with 19.3.1), @react-three/drei 10.7.9 (peer fiber ^9 ✓), @types/three 0.187.0. `npm ls` shows a single copy each of react and three.
 - `components/scene/PlanetScene.tsx`: reusable, client-only (`next/dynamic`, `ssr:false`), memoised, display-only scene. It takes `health`, `quality`, `fallback` and `children` (the slot for Phase 3 effects inside the same Canvas).
 - `Earth.tsx` + `shaders.ts`: custom surface shader (day map, night city lights only on the dark side, ocean specular glint, warm terminator band, inner Fresnel rim, visual damage tint from engine health), independently rotating cloud shell (alpha map), outer additive back-side Fresnel atmosphere, 23.4° axial tilt, fixed sun direction + directional light.
@@ -47,7 +47,7 @@ Only real, observed evidence goes here. Nothing in this file is simulated.
 - Real Solar System Scope maps **installed**: day, night and clouds (2048×1024 each, all served 200 OK). Verified in the browser: real continents, real cloud cover, and North American city lights on the night side. The optional specular map isn't installed, so ocean glint uses a colour-based estimate and the browser logs one harmless 404 for it.
 - Not tested on a **real phone**, so touch pinch/rotate on a real device is unverified (emulation only). FPS on phones is unknown.
 - No normal/bump map (kept focused). No bloom/post-processing.
-- Phase 2 not yet deployed (waiting for approval).
+- Deployed with owner approval to **https://godmode-livid.vercel.app** (commit `f84af15`, tag `phase-2`). Verified live: page and all 3 textures return 200, 3D canvas renders real Earth, one turn plays correctly; only console error is the optional specular-map 404.
 
 ---
 

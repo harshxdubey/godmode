@@ -47,7 +47,7 @@ export function PlaceholderPlanet({ health, threats, lastResult, showThreat }: P
           style={{ background: "repeating-linear-gradient(100deg, transparent 0 18px, rgba(255,255,255,0.10) 18px 22px)" }} />
       </div>
       <span className="pointer-events-none absolute bottom-1 rounded bg-black/50 px-2 py-0.5 text-[10px] uppercase tracking-widest text-slate-400">
-        Placeholder planet · 3D arrives in Phase 2
+        2D fallback · 3D graphics unavailable on this device
       </span>
     </div>
   );

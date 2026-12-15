@@ -4,13 +4,50 @@ Only real, observed evidence goes here. Nothing in this file is simulated.
 
 | Phase | Status | Date |
 |---|---|---|
-| 1 · Foundation | ✅ Complete — awaiting owner approval | 15 Dec 2026 |
-| 2 · Basic 3D scene | ⏳ Not started | — |
+| 1 · Foundation | ✅ Approved (git tag `phase-1`) | 15 Dec 2026 |
+| 2 · Basic 3D scene | ✅ Built and tested with real textures; awaiting approval | 15 Dec 2026 |
 | 3 · Visual effects | ⏳ Not started | — |
 | 4 · Runtime AI + RAG | ⏳ Not started (needs approved provider/model/key) | — |
 | 5 · Deploy core | ⏳ Not started (needs approval) | — |
 | 6 · User testing | ⏳ Not started | — |
 | 7 · Stretch modes | ⏳ Not started | — |
+
+---
+
+## Phase 2 · Real-time 3D planet — 15 Dec 2026
+
+### Built
+- Git: repo initialised, Phase 1 committed as `e578599`, tagged `phase-1` (no secrets; `.vercel/` and `.env*` ignored). Phase 2 is **not committed yet**.
+- Packages (exact, compatibility checked first): three 0.187.0, @react-three/fiber 9.8.2 (peer react >=19 <19.4 ✓ with 19.3.1), @react-three/drei 10.7.9 (peer fiber ^9 ✓), @types/three 0.187.0. `npm ls` shows a single copy each of react and three.
+- `components/scene/PlanetScene.tsx`: reusable, client-only (`next/dynamic`, `ssr:false`), memoised, display-only scene. It takes `health`, `quality`, `fallback` and `children` (the slot for Phase 3 effects inside the same Canvas).
+- `Earth.tsx` + `shaders.ts`: custom surface shader (day map, night city lights only on the dark side, ocean specular glint, warm terminator band, inner Fresnel rim, visual damage tint from engine health), independently rotating cloud shell (alpha map), outer additive back-side Fresnel atmosphere, 23.4° axial tilt, fixed sun direction + directional light.
+- `CameraRig.tsx`: smooth intro dolly; responsive framing (planet fills 80% of the limiting dimension, re-frames on resize/orientation); zoom limits; stops auto-motion when the player grabs the camera.
+- Drei `OrbitControls` (drag/one-finger rotate, wheel/pinch zoom, damping, no pan) and procedural `Stars`.
+- `lib/graphics.ts`: Low/High quality (persisted; default Low on touch/small screens). Low: DPR ≤1.25, 64 segments, 2.5k stars, no MSAA. High: DPR ≤2, 128 segments, 7k stars, MSAA. Also reduced-motion support and WebGL detection (`?webgl=0` forces the fallback for testing).
+- Fallback: no WebGL, or a runtime 3D error (error boundary), shows the old CSS planet labelled "2D fallback".
+- `textures.ts`: loads `/public/textures/2k_earth_{daymap,nightmap,clouds}.jpg` (+ optional specular .jpg); if a file is missing it generates a procedural placeholder and the screen says so. Textures are disposed on unmount.
+- New cinematic layout: planet is the full-bleed hero; thin text HUD on top (no cards); bottom dock with threat readout, compact power grid and Confirm. In play, the scene starts below the HUD so nothing covers the planet. The welcome screen overlays the live planet. Gradient buttons and glass cards removed.
+- `ASSET_CREDITS.md` created (CC BY 4.0, Solar System Scope).
+
+### Tests (actual)
+| Check | Result |
+|---|---|
+| `npm test` | 26/26 passed (engine untouched) |
+| typecheck / lint | 0 errors / 0 problems (fixed 4 React Compiler `immutability` errors by mutating Three objects through refs/`get()`) |
+| `npm run build` | success; 3D chunk 921 KB raw / **243 KB gzip**, loaded client-side only |
+| Full game loop on the 3D build (scripted real clicks) | Victory after 12 turns, 910 + 915 + 835 = 2660 ✓ |
+| Drag rotate / wheel zoom (desktop, built-in browser) | rotates to night side with city lights; zoom works both ways (zoom speed raised afterwards) |
+| Quality toggle | Low: canvas 926×698 for 741×559 CSS px (DPR 1.25) · High: 1482×1118 (DPR 2) · persisted |
+| FPS (built-in browser on Apple M4 Mac, desktop) | ~59–60 fps on High and Low |
+| WebGL fallback (`?webgl=0`) | 0 canvases, 2D fallback shown, game playable |
+| Mobile **emulation** 375×812 | everything fits with no scrolling; HUD overlap fixed; default GFX Low |
+| Console | only 404s for the missing texture files; R3F logs a THREE.Clock deprecation warning (library-internal) |
+
+### Not verified / limitations
+- Real Solar System Scope maps **installed**: day, night and clouds (2048×1024 each, all served 200 OK). Verified in the browser: real continents, real cloud cover, and North American city lights on the night side. The optional specular map isn't installed, so ocean glint uses a colour-based estimate and the browser logs one harmless 404 for it.
+- Not tested on a **real phone**, so touch pinch/rotate on a real device is unverified (emulation only). FPS on phones is unknown.
+- No normal/bump map (kept focused). No bloom/post-processing.
+- Phase 2 not yet deployed (waiting for approval).
 
 ---
 

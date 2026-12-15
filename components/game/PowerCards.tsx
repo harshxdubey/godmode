@@ -13,7 +13,7 @@ interface Props {
   onConfirm: (actions: PowerId[]) => void;
 }
 
-/** Player picks 1–2 powers (or Pass), sees cost + predicted damage, then confirms. */
+/** Compact power dock: pick 1–2 powers (or Pass), see cost + predicted damage, confirm. */
 export function PowerCards({ energy, threats, error, onConfirm }: Props) {
   const [selected, setSelected] = useState<PowerId[]>([]);
 
@@ -33,11 +33,14 @@ export function PowerCards({ energy, threats, error, onConfirm }: Props) {
   const predicted = threats.reduce((s, t) => s + Math.round(t.baseDamage * (1 - bestReduction(t, selected).reduction)), 0);
 
   return (
-    <section className="w-full rounded-2xl border border-white/10 bg-[#0b1224]/80 p-3">
-      <h2 className="text-xs font-semibold uppercase tracking-[0.25em] text-[#20BFFF]">
-        Choose a defence <span className="normal-case tracking-normal text-slate-400">(up to {MAX_POWERS_PER_TURN})</span>
-      </h2>
-      <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+    <section className="w-full">
+      <div className="flex items-baseline justify-between">
+        <h2 className="text-[10px] uppercase tracking-[0.35em] text-[#20BFFF]">Defence · up to {MAX_POWERS_PER_TURN}</h2>
+        <span className="text-[10px] uppercase tracking-[0.2em] text-slate-500">
+          <span className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-emerald-400 align-middle" /> counters threat
+        </span>
+      </div>
+      <div className="mt-2 grid grid-cols-3 gap-1.5 sm:grid-cols-5 lg:grid-cols-9">
         {POWER_IDS.map((id) => {
           const p = POWERS[id];
           const isSel = selected.includes(id);
@@ -49,33 +52,31 @@ export function PowerCards({ energy, threats, error, onConfirm }: Props) {
               type="button"
               onClick={() => toggle(id)}
               aria-pressed={isSel}
-              className={`min-h-[64px] rounded-xl border p-2 text-left transition active:scale-[0.98] ${
-                isSel
-                  ? "border-[#20BFFF] bg-[#20BFFF]/15 shadow-[0_0_18px_#20BFFF55]"
-                  : "border-white/10 bg-white/[0.03] hover:border-white/30"
-              } ${tooExpensive ? "opacity-45" : ""}`}
+              title={p.description}
+              className={`flex min-h-[48px] flex-col justify-center border px-2 py-1.5 text-left transition active:scale-[0.98] ${
+                isSel ? "border-[#20BFFF] bg-[#20BFFF]/10" : "border-white/10 hover:border-white/30"
+              } ${tooExpensive ? "opacity-40" : ""}`}
             >
-              <div className="flex items-center justify-between gap-1">
-                <span className="font-semibold text-slate-100">{p.name}</span>
-                <span className="rounded bg-black/40 px-1.5 font-mono text-xs text-[#9fdcff]">{p.cost}⚡</span>
-              </div>
-              <p className="mt-0.5 text-[11px] leading-snug text-slate-400">{p.description}</p>
-              {helps && <p className="mt-0.5 text-[10px] font-medium text-emerald-300">Works on this threat</p>}
-              {p.heal && <p className="mt-0.5 text-[10px] font-medium text-sky-300">Heals if you survive</p>}
+              <span className="flex items-center gap-1.5 text-[13px] text-slate-100">
+                {helps && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" aria-label="counters this threat" />}
+                {p.heal && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-sky-300" aria-label="heals if you survive" />}
+                <span className="truncate">{p.name}</span>
+              </span>
+              <span className="font-mono text-[11px] text-slate-400">{p.cost} ⚡</span>
             </button>
           );
         })}
       </div>
 
-      {/* Sticky on phones so Confirm is always reachable without scrolling. */}
-      <div className="sticky bottom-0 -mx-3 -mb-3 mt-3 flex flex-col gap-2 rounded-b-2xl border-t border-white/10 bg-[#0b1224]/95 p-3 backdrop-blur sm:static sm:mx-0 sm:mb-0 sm:flex-row sm:items-center sm:justify-between sm:border-0 sm:bg-transparent sm:p-0">
-        <div className="text-sm text-slate-300" aria-live="polite">
+      <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-h-[2.5em] text-xs text-slate-400" aria-live="polite">
           {selected.length === 0 ? (
-            "Tap a power card to select it."
+            "Tap a power to see what it does and its cost."
           ) : (
             <>
-              Cost <b className="font-mono text-white">{cost}</b> / {energy} energy · predicted damage{" "}
-              <b className="font-mono text-rose-300">{predicted}</b>
+              <div className="text-slate-300">{selected.map((id) => POWERS[id].description).join("  ·  ")}</div>
+              Cost <span className="font-mono text-slate-100">{cost}</span>/{energy} · predicted damage{" "}
+              <span className="font-mono text-rose-300">{predicted}</span>
             </>
           )}
           {check && !check.ok && <div className="text-amber-300">{check.error}</div>}
@@ -85,12 +86,11 @@ export function PowerCards({ energy, threats, error, onConfirm }: Props) {
           type="button"
           disabled={!check?.ok}
           onClick={() => check?.ok && onConfirm(check.actions)}
-          className="min-h-[48px] rounded-xl bg-gradient-to-r from-[#20BFFF] to-[#8B5CF6] px-6 font-semibold text-white shadow-lg transition enabled:hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+          className="min-h-[48px] shrink-0 bg-[#20BFFF] px-8 text-sm font-semibold uppercase tracking-[0.2em] text-[#02030a] transition enabled:hover:bg-[#5fd2ff] disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-slate-500"
         >
-          Confirm defence
+          Confirm
         </button>
       </div>
-      <p className="mt-2 text-[11px] text-slate-500">Natural-language commands (“shield the planet from the flare”) arrive with the AI in Phase 4.</p>
     </section>
   );
 }

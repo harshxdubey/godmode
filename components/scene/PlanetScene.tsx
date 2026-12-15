@@ -1,0 +1,96 @@
+"use client";
+
+// Reusable real-time planet scene. Load it with next/dynamic({ ssr: false }).
+// It is DISPLAY-ONLY: it receives values derived from engine GameState and never changes them.
+// Phase 3 effects (impacts, shields, ice, lava cracks, regeneration) plug in as `children`,
+// which render inside the same Canvas, sharing the camera, lights and SUN_DIR.
+
+import { OrbitControls, Stars } from "@react-three/drei";
+import { Canvas } from "@react-three/fiber";
+import { Component, memo, type ReactNode } from "react";
+import * as THREE from "three";
+import { QUALITY_PRESETS, useReducedMotion, useWebGLSupport, type Quality } from "@/lib/graphics";
+import { CameraRig } from "./CameraRig";
+import { Earth, SUN_DIR } from "./Earth";
+import { useEarthTextures } from "./textures";
+
+export interface PlanetSceneProps {
+  /** 0–100 from the engine. Drives a subtle visual damage tint only. */
+  health: number;
+  quality: Quality;
+  /** Rendered instead of the canvas when WebGL is unavailable or crashes. */
+  fallback: ReactNode;
+  /** Phase 3 effect layers, rendered inside the Canvas. */
+  children?: ReactNode;
+}
+
+class SceneErrorBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(err: unknown) {
+    console.warn("[GODMODE] 3D scene failed, using 2D fallback:", err);
+  }
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
+}
+
+function PlanetSceneInner({ health, quality, fallback, children }: PlanetSceneProps) {
+  const webgl = useWebGLSupport();
+  const reducedMotion = useReducedMotion();
+  const preset = QUALITY_PRESETS[quality];
+  const textures = useEarthTextures(preset.anisotropy);
+  const damage = Math.max(0, Math.min(1, 1 - health / 100));
+
+  if (!webgl) return <>{fallback}</>;
+
+  return (
+    <SceneErrorBoundary fallback={fallback}>
+      <div className="absolute inset-0">
+        <Canvas
+          key={quality /* remount so antialias/dpr changes apply */}
+          dpr={preset.dpr}
+          gl={{ antialias: preset.antialias, powerPreference: "high-performance", alpha: false }}
+          camera={{ fov: 40, near: 0.1, far: 400, position: [0.6, 0.25, 14] }}
+          onCreated={({ gl }) => gl.setClearColor("#02030a")}
+          aria-label="Interactive 3D planet. Drag to rotate, pinch or scroll to zoom."
+          role="img"
+        >
+          <ambientLight intensity={0.015} />
+          <directionalLight position={SUN_DIR.clone().multiplyScalar(10)} intensity={2.6} color="#fff6ea" />
+          <Stars radius={80} depth={60} count={preset.stars} factor={3.2} saturation={0} fade speed={reducedMotion ? 0 : 0.35} />
+          {textures && (
+            <Earth textures={textures} segments={preset.segments} damage={damage} reducedMotion={reducedMotion} />
+          )}
+          {children}
+          <OrbitControls
+            makeDefault
+            enablePan={false}
+            enableDamping
+            dampingFactor={0.08}
+            rotateSpeed={0.55}
+            zoomSpeed={1.1}
+            touches={{ ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_ROTATE }}
+          />
+          <CameraRig />
+        </Canvas>
+      </div>
+      {!textures && (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-[11px] uppercase tracking-[0.3em] text-slate-500">
+          Loading planet…
+        </div>
+      )}
+      {textures && textures.missing.length > 0 && (
+        <div className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 text-[10px] uppercase tracking-[0.2em] text-amber-300/70">
+          Procedural placeholder textures ({textures.missing.join(", ")}) — real maps not installed yet
+        </div>
+      )}
+    </SceneErrorBoundary>
+  );
+}
+
+/** Memoised: re-renders only when health/quality change, not on every UI interaction. */
+const PlanetScene = memo(PlanetSceneInner);
+export default PlanetScene;

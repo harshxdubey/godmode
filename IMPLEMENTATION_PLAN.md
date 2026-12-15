@@ -1,0 +1,83 @@
+# GODMODE — Implementation Plan
+
+Derived from `GODMODE_Complete_Build_Blueprint.pdf` v1.0. Phases follow the blueprint (pp. 10–11).
+Each phase ends at a checkpoint; work stops there until the owner approves.
+
+## Architecture (data flow, blueprint p. 6)
+
+```
+PLAYER / UI  ── text or tap, state + runId/turnId
+     │
+SERVER API + RETRIEVAL (Phase 4)  ── validate request, pick top 3–5 knowledge entries
+     │
+LLM: Interpreter / CHAOS (Phase 4)  ── proposes action JSON or threat JSON
+     │
+SCHEMA + RULE VALIDATOR  ── zod + registry rules; rejects unknown IDs, unaffordable, stale
+     │
+GAME ENGINE (engine/)  ── health, energy, lives, points, next turn (deterministic)
+     │
+3D SCENE + HUD  ── renders the engine's TurnResult; never computes gameplay
+```
+
+Until a school-approved AI provider is configured, a **seeded practice opponent** plays CHAOS and is labelled
+"Practice opponent — offline, not AI" everywhere.
+
+## Technology (pinned)
+| Area | Choice |
+|---|---|
+| Framework | Next.js 16.5.1 (App Router), React 19.3.1, TypeScript 5.9.3 |
+| Styling | Tailwind CSS 4.3.3 |
+| Tests | Vitest 5.1.2 |
+| 3D (Phase 2) | three, @react-three/fiber, @react-three/drei |
+| Validation (Phase 4) | zod |
+| State | React `useReducer` over the pure engine (Zustand only if needed later) |
+| Hosting (Phase 5) | Vercel — only with owner approval |
+
+## Game rules implemented in the engine (blueprint pp. 3–4)
+- 3 lives per run; health 100 and energy 100 at each level start or retry.
+- Levels: L1 First Contact 3 turns (meteor, solar; one threat) · L2 Cosmic Warfare 4 turns (adds gravity, freeze) · L3 Last Universe 5 turns (all four; selected dual-threat turns, combined base capped at 65).
+- Base damage ranges L1 18–28, L2 24–38, L3 28–42; severity low/medium/high = min/mid/max.
+- Player picks 1–2 distinct powers (or Pass alone). Costs charged before resolution. Per threat, strongest matching reduction applies (no stacking); residual rounded with `Math.round`, summed, clamped 0–100.
+- If alive: repair +25 HP (capped 100), then +10 energy (capped 100).
+- Invalid/unaffordable commands don't advance the turn or spend energy.
+- Health 0 → lose a life, retry level from turn 1 at full health/energy, discard incomplete level points. No lives → game over.
+- Level cleared → award `100 × turns + 5 × health + 2 × energy` once. Clearing L3 = victory.
+- Restart clears the run but keeps the high score (localStorage; practice and live scores separate).
+
+**Design decision (spec ambiguity):** when a dual threat's base damage exceeds 65, the *second* threat's base is
+reduced so the combined base equals exactly 65. Deterministic and documented in `engine/damage.ts`.
+
+## Phases
+
+### Phase 1 · Foundation  ← current
+- Inspect environment; scaffold pinned Next.js TS app; scripts: lint/typecheck/test/build; CLAUDE.md, this plan, PROGRESS.md, `.gitignore`, `.env.example`.
+- Engine: typed registry, levels, lives, energy, deterministic damage, scoring, seeded practice opponent, pure reducer.
+- UI: welcome + instructions, HUD, threat panel, power cards with cost + confirm, Pass, turn result, level complete, life lost, game over, victory, restart, high score. Placeholder (CSS) planet.
+- Tests: damage, cost, lives, scoring, retry, restart, invalid commands, survival path per level.
+- **Checkpoint:** play all three levels or lose; restart; tests pass; `npm run dev` works.
+
+### Phase 2 · Basic 3D scene
+R3F canvas, textured rotating Earth (licensed 2K maps from Solar System Scope, CC BY 4.0 — owner downloads), cloud shell, atmosphere rim, procedural stars, touch orbit/zoom, quality switch, WebGL fallback. Gameplay unchanged.
+**Checkpoint:** real-time 3D; mobile touch works; no broken assets/WebGL crash.
+
+### Phase 3 · Visual effects
+Engine events → meteor trajectory/impact, shield bubble, deflection, solar flare, ice, repair glow, pulse ring, slow-time, heat tint; damage marks; pooled particles; optional licensed sound with mute.
+**Checkpoint:** every power/threat has a matching visible effect; UI agrees with engine; no double resolution; mute works.
+
+### Phase 4 · Runtime AI + RAG (mandatory)
+Server-side provider adapter (approved school API — **owner must confirm provider/model/key**), `/api/command` and `/api/opponent` routes, zod schemas + rule validation, 30–50 knowledge entries with keyword/tag retrieval (top 3–5), debug panel (retrieved IDs, sanitized JSON, latency, outcome), input limit 500 chars, timeout, one retry, rate limiting, stale-response guards, labelled offline practice fallback. Text command bar. Test 20 varied inputs, injection, retrieval on/off.
+**Checkpoint:** live model returns valid actions; defence history changes CHAOS choices; retrieval trace visible.
+
+### Phase 5 · Deploy core (needs owner approval)
+lint/typecheck/test/build, GitHub repo, Vercel import, env vars in Vercel, README, ASSET_CREDITS.md. Verify on a real phone.
+
+### Phase 6 · User testing and refinement
+Real consented sessions only; fix highest-impact issues; before/after evidence. No fabricated testers.
+
+### Phase 7 · Stretch
+Cosmic Sandbox and Genesis modes, isolated state and scores. Guardian mode must stay unchanged.
+
+## Owner inputs needed (blocking only when that phase starts)
+- Phase 2: texture files (I'll give exact download steps).
+- Phase 4: school-approved AI provider, model name and API key (entered by you into `.env.local`, never pasted in chat).
+- Phase 5: GitHub + Vercel accounts and approval to deploy.

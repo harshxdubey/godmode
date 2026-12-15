@@ -127,6 +127,8 @@ export class EffectsEngine {
   readonly group = new THREE.Group();
   readonly shakeOffset = new THREE.Vector3();
   readonly damage: DamageField;
+  /** Last planet surface seen by update() (destruction fragments are placed on it). */
+  surface: THREE.Object3D | null = null;
   simTime = 0;
   /** Automatic effect reduction when frames get slow (1 = full). */
   emissionScale = 1;
@@ -324,6 +326,8 @@ export class EffectsEngine {
 
   setIntegrity(v: number) {
     this.integrity = v;
+    // progressive deterioration (dust, crack glow, thinner clouds and atmosphere) follows real integrity
+    this.damage.uniforms.uFx.value.z = Math.max(0, Math.min(1, 1 - v / 100));
   }
 
   setFxSettings(shake: number, flash: number) {
@@ -418,6 +422,7 @@ export class EffectsEngine {
     }
 
     if (surface) {
+      this.surface = surface;
       this.updateAsteroids(dt, surface);
       this.laser.update(dt, realDt, surface, camera);
       this.blackHole.update(dt, surface, camera);
@@ -630,8 +635,10 @@ export class EffectsEngine {
     const p = this.v3.copy(normal).multiplyScalar(1.005);
     const dir: Vec3 = [a.dir.x, a.dir.y, a.dir.z];
     const inIce = this.damage.isFrozen(dir);
-    // persistent damage (planet-local)
-    this.damage.addCrater(dir, a.radius, this.simTime, 1, a.small ? 9 : 14);
+    // persistent damage (planet-local): permanent crater in the canonical grid + temporary heat/flash.
+    // Repeated hits deepen the same crater (cumulative depth, clamped at the planet's interior).
+    const depth = a.small ? 0.009 * (a.radius / 0.032) : 0.026 * (a.radius / 0.075);
+    this.damage.addCrater(dir, a.radius, this.simTime, 1, a.small ? 9 : 14, depth);
     const scale = a.small ? 0.45 * a.size : 1;
     this.explosion(p, normal, scale);
     if (inIce) {

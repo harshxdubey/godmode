@@ -77,6 +77,28 @@ export class DestructionFx {
     this.fx.emit("destruction_start");
   }
 
+  /** Jump straight to the finished remnant (e.g. the stage was rebuilt after a quality change). */
+  showRemnant() {
+    this.started = true;
+    this.climaxed = true;
+    this.t = BUILD_UP + 10;
+  }
+
+  /**
+   * Planet-local directions of the most damaged ground (from the permanent damage grid), so
+   * eruptions and fragments come from the wounds rather than random places. Falls back to random.
+   */
+  private damagedDirs(count: number): THREE.Vector3[] {
+    const grid = this.fx.damage.grid;
+    const cands: { d: THREE.Vector3; s: number }[] = [];
+    for (let i = 0; i < 700; i++) {
+      const d = new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize();
+      cands.push({ d, s: grid.severityAt([d.x, d.y, d.z]) + Math.random() * 0.05 });
+    }
+    cands.sort((a, b) => b.s - a.s);
+    return cands.slice(0, count).map((c) => c.d);
+  }
+
   reset() {
     this.started = false;
     this.climaxed = false;
@@ -107,10 +129,12 @@ export class DestructionFx {
       this.instability = k;
       fx.addRumble(0.004 + 0.035 * k * k);
       this.burstClock += dt;
-      if (dt > 0 && this.burstClock > 0.25 - 0.15 * k) {
+      if (dt > 0 && this.burstClock > 0.25 - 0.15 * k && fx.surface) {
         this.burstClock = 0;
-        const n = this.tmp2.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize();
-        fx.explosion(this.tmp.copy(n).multiplyScalar(1.005), n, 0.35 + 0.4 * k);
+        const local = this.damagedDirs(6)[Math.floor(rand(0, 6))];
+        const p = fx.surfacePoint(local, fx.surface, this.tmp, 1.005);
+        const n = this.tmp2.copy(p).normalize();
+        fx.explosion(p, n, 0.35 + 0.4 * k);
       }
       return;
     }
@@ -119,11 +143,16 @@ export class DestructionFx {
       this.climaxed = true;
       this.bigFlash.visible = this.ring.visible = true;
       fx.addShake(0.25, 0.22);
-      // fragment cloud: drifting chunks that stay in space
+      // fragment cloud: chunks torn out of the most damaged regions, drifting outward and staying in space
       const chunks = Math.round(140 * Math.max(0.5, fx.emissionScale));
+      const wounds = this.damagedDirs(24);
+      const grid = fx.damage.grid;
+      for (const w of wounds.slice(0, 10)) grid.erode([w.x, w.y, w.z], 0.32, 0.05); // the remnant is torn open there
       for (let i = 0; i < chunks; i++) {
-        const n = this.tmp2.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize();
-        const p = this.tmp.copy(n).multiplyScalar(rand(0.95, 1.02));
+        const w = wounds[i % wounds.length];
+        const local = this.tmp2.copy(w).add(new THREE.Vector3(rand(-0.12, 0.12), rand(-0.12, 0.12), rand(-0.12, 0.12))).normalize();
+        const p = fx.surface ? fx.surfacePoint(local, fx.surface, this.tmp, rand(0.96, 1.01)) : this.tmp.copy(local);
+        const n = p.clone().normalize();
         n.multiplyScalar(rand(0.12, 0.5)).add(new THREE.Vector3(rand(-0.08, 0.08), rand(-0.08, 0.08), rand(-0.08, 0.08)));
         fx.spawnDebris(p, n, rand(0.012, 0.045), 1e6, 0); // stays within ~1.6 radii: a debris halo, not a screen-filling cloud
       }

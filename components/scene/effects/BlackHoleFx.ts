@@ -182,6 +182,12 @@ export class BlackHoleFx {
       // tidal scars under the hole
       this.burnClock += dt;
       if (this.burnClock > 0.4) {
+        // tidal erosion of the facing side: permanent, cumulative; deep enough → crust torn away
+        fx.damage.addErosion(
+          [subDir[0] + rand(-0.12, 0.12), subDir[1] + rand(-0.12, 0.12), subDir[2] + rand(-0.12, 0.12)],
+          0.3,
+          0.011 * (0.7 + 0.3 * o.intensity) * this.burnClock,
+        );
         this.burnClock = 0;
         fx.damage.addBurn(subDir, 0.05, fx.simTime, 0.7, 10);
       }

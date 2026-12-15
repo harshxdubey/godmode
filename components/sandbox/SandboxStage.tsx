@@ -11,9 +11,12 @@ import { ENGINE_BUDGETS, EffectsEngine, type FxEvent } from "@/components/scene/
 import { SandboxEffects, type SandboxSceneApi } from "@/components/scene/effects/SandboxEffects";
 import PlanetScene from "@/components/scene/PlanetScene";
 import type { AimHandler, SurfaceHit } from "@/components/scene/Earth";
+import type { PlanetDamage } from "@/sandbox/planetDamage";
 
 interface Props {
   quality: Quality;
+  /** Canonical permanent damage, shared by every quality level. */
+  grid: PlanetDamage;
   timeScale: number;
   recenterToken: number;
   onSurfaceTap: (hit: SurfaceHit) => void;
@@ -21,6 +24,7 @@ interface Props {
   onAim: AimHandler | null;
   onFx: (e: FxEvent) => void;
   bloom: boolean;
+  spin?: boolean;
 }
 
 const FIELD_BUDGETS = {
@@ -28,9 +32,9 @@ const FIELD_BUDGETS = {
   high: { craters: 32, burns: 64, freezes: 16 },
 } as const;
 
-export default function SandboxStage({ quality, timeScale, recenterToken, onSurfaceTap, onReady, onAim, onFx, bloom }: Props) {
+export default function SandboxStage({ quality, grid, timeScale, recenterToken, onSurfaceTap, onReady, onAim, onFx, bloom, spin = true }: Props) {
   // One set of GPU resources per quality level (the parent remounts this component on change).
-  const [damage] = useState(() => new DamageField(FIELD_BUDGETS[quality], quality === "high" ? 2048 : 1024));
+  const [damage] = useState(() => new DamageField(FIELD_BUDGETS[quality], grid));
   const [engine] = useState(() => new EffectsEngine(damage, ENGINE_BUDGETS[quality]));
 
   useEffect(() => {
@@ -50,6 +54,7 @@ export default function SandboxStage({ quality, timeScale, recenterToken, onSurf
       onSurfaceTap={onSurfaceTap}
       recenterToken={recenterToken}
       onAim={onAim}
+      spin={spin}
       fallback={
         <div className="absolute inset-0 flex items-center justify-center p-8 text-center text-sm text-slate-300">
           The Destruction Sandbox needs 3D graphics (WebGL), which this device or browser doesn’t provide.

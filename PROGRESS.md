@@ -8,10 +8,118 @@ Only real, observed evidence goes here. Nothing in this file is simulated.
 | 2 · Basic 3D scene | ✅ Built and tested with real textures; awaiting approval | 15 Dec 2026 |
 | 3A · Sandbox UI, targeting, persistent asteroid damage | ✅ Approved, committed (tag `phase-3a`); not deployed | 15 Dec 2026 |
 | 3B · All six powers, sound, destruction sequence, polish | ✅ Committed (tag `phase-3b`) and deployed on owner's request | 16 Dec 2026 |
-| 4 · Runtime AI + RAG | ⏳ Not started (needs approved provider/model/key) | — |
+| 3C · Real-time persistent planetary destruction | ✅ Built and tested locally, committed (tag `phase-3c`); NOT deployed; awaiting visual approval | 16 Dec 2026 |
+| 4 · Runtime AI + RAG (Gemini, free tier) | ⏳ Not started (waits for 3C approval) | — |
 | 5 · Deploy core | ⏳ Not started (needs approval) | — |
 | 6 · User testing | ⏳ Not started | — |
 | 7 · Stretch modes | ⏳ Not started | — |
+
+---
+
+## Phase 3C · Real-time persistent planetary destruction — 16 Dec 2026
+
+Checkpoint before starting: git tag `pre-phase-3c` (= commit `6511271`).
+
+### Diagnosis: why damage did not feel permanent (found in the code, then fixed)
+1. **Changing quality wiped all visual damage.** The stage, and its damage canvas, was rebuilt from scratch, and the app deliberately reset the planet.
+2. **Crater detail was lost after the 32nd impact (16 on Low).** Bowl, rim and ejecta lived only in a 32-slot uniform list. Older craters survived only as a soft smudge in the scar canvas, and only at 85% opacity, so ocean and land showed through.
+3. **Clouds hid old damage.** Holes were punched only over the newest 32 craters.
+4. **The planet stayed a smooth sphere.** There was no geometry deformation at all.
+5. **The sandbox never passed integrity to the planet shader** (`health={100}` was hard-coded), so the planet's look never followed lost integrity.
+6. **Craters were small for the normal camera:** 0.075 rad for an asteroid.
+
+What was fine: the shader uniforms updated correctly, and the texture orientation matched.
+
+### Built
+- **Canonical damage grid (`sandbox/planetDamage.ts`):**
+  - A 512×256 equirectangular grid with four permanent channels: signed height, char, fracture and ice. "Crust removed" is derived from depth.
+  - Seam-safe (measured in 3D, not UV), works at the poles, and bounded: each stamp touches only nearby cells.
+  - Deterministic, never evicts anything, and is quality-independent.
+  - Owned by `SandboxApp`, so it survives quality changes and stage rebuilds. Only reset clears it.
+- **Renderer:**
+  - The grid is uploaded as one reused RGBA8 DataTexture, at most 20 times a second and only when it has changed. No per-attack allocations and no GPU readbacks.
+  - **Real geometry:** vertex displacement on a denser sandbox mesh (320×160 High, 192×96 Low; Guardian unchanged). Relief shading comes from the height-map slope.
+  - **Layers:** scorched rock *replaces* the Earth texture, so no blue or green shows underneath. Rims are raised, crater floors darkened, and fractures form a crack network.
+  - Once the crust is gone, a rocky mantle shows, then a glowing molten interior.
+  - The map also punches permanent cloud holes, kills city lights over damage, and thins the atmosphere locally.
+  - **Integrity-driven deterioration:** dust and ash tint, glowing cracks, fractured ground charring, a thinner and browner atmosphere, and fading clouds.
+- **Live heat lists:** they now hold only temporary heat, flashes and shockwaves, and are compacted once cool. A wrecked planet costs about the same per pixel as a healthy one.
+- **Powers:**
+  1. **Asteroid:** a cumulative crater with an irregular outline, rim, radial ejecta rays, fractures and patchy ash fallout. Repeated hits deepen it until the crust is removed.
+  2. **Meteor shower:** many overlapping small craters; nothing older is lost.
+  3. **Laser:** a continuous trench interpolated along the arc between samples, so there are no gaps on fast drags. Depth comes from simulation firing time. It glows while hot and cools to a dark scar.
+  4. **Freeze:** permanent ice with pressure ridges and fractures. It never alters height, char or fracture, and structural damage stays visible under the ice. Thermal shock adds visible fractures.
+  5. **Black hole:** cumulative tidal erosion on the facing side, down to the mantle and interior.
+  6. **Meltdown:** connected fissure walkers stamp permanent fractures that grow across the planet.
+- **Destruction:**
+  - Eruptions and fragments now come from the most damaged regions, and those regions are torn open further.
+  - The remnant keeps every local wound.
+  - A rebuilt stage (quality change) shows the remnant directly, without replaying the sequence.
+- **Quality toggle:** now *keeps* damage and integrity. It only stops effects in progress (beam, black hole, meltdown, meteors in flight). This changes 3B, where it reset the planet.
+- **Debug panel (`/sandbox?debug=1` only):**
+  - Damage-map preview (channels or depth), affected, crust-removed, fractured and ice %, max depth, stamps, checksum, FPS, effect counts and mesh resolution.
+  - A deterministic sample scenario and a hold-rotation switch.
+- **Dev-only browser hooks:** `damage()`, `damageAt()`, `facing()`, `holdSpin()`, `laserAim()`.
+- **Gameplay numbers are unchanged.** Damage, population and the destroyed rule are untouched; Guardian does not use the sandbox damage.
+
+### Tests (actual)
+| Check | Result |
+|---|---|
+| `npm test` | **81/81**: the 66 from before + 15 new in `tests/planet-damage.test.ts` |
+| typecheck / lint / build | 0 errors / 0 problems / success |
+
+The new tests cover: a healthy start; crater shape; cumulative deepening clamped at max depth; the first crater unchanged after 150 more impacts; determinism; a gap-free fast laser sweep; trench depth that does not depend on frame rate (30 vs 144 samples); freeze never erasing structure; ice melting under a hot impact; erosion removing the crust; the UV seam and poles; reset; more than 32 craters kept; damage surviving a quality change (pending ice baked); and thermal-shock fractures.
+
+`vitest.config.mts` gained the `@/` alias, so tests can import renderer modules.
+
+### Visual acceptance (real screenshots, built-in browser, Apple M4, High quality unless noted; files in `docs/phase3c-screens/`)
+The camera and planet orientation were fixed for A–E using the debug "hold rotation" switch. Attacks were sent through the same validated `act()` path the AI will use; the laser was steered through `laserAim`, the same call a pointer drag makes.
+
+| Shot | Result |
+|---|---|
+| A `A-healthy.jpg` | healthy Earth |
+| B `B-one-impact.jpg` | flash, shockwave, molten crater (integrity 96%) |
+| C `C-cooled.jpg` | dark burnt bowl with a raised rim, permanent |
+| D `D1/D2` | camera turned to the far side and back: crater identical |
+| E `E-same-spot-4-hits.jpg` | 4 hits on one spot: crust removed, molten interior (max depth 8.5% R) |
+| F `F1/F2` | ~50% (46–51%): crater field under ice (structure visible), laser trench hot then a dark scar |
+| G `G1/G2` | ~20%: 27% of the surface affected, 6% crust removed, 31% fractured |
+| H `H0–H3` | 6% → instability → climax flash → shattered remnant with local wounds; fragments from damaged regions |
+| I `I-after-restore.jpg` | Restore: healthy Earth, damage checksum 0 |
+| 115 impacts `J1` | first crater's stored values identical before and after 115 impacts |
+| Quality `J2` | High → Low: identical checksum and integrity; same damage visible |
+| Mobile `K` | **emulated** 375×812 (Low): damage readable, 60 fps on this Mac |
+| Debug `L` | panel with map preview; scenario → 14 stamps, crust 0.3% removed |
+
+**Other checks:**
+- **Pause during damage:** integrity, damage stamps and the clock stayed frozen for 2 s; the laser stopped; 3 meteors waited.
+- **Reset with black hole, meltdown, meteors and laser active:** 4 s later integrity was 100, the checksum 0, nothing landed and no sound loops were running.
+- **Destroyed planet:** attacks rejected; `destroyedAt` set once.
+- **Guardian:** full run to victory (2650 on that run's seed); planet renders normally.
+
+### Performance (Apple M4, built-in browser, DPR 2, High + bloom unless noted)
+- **Healthy:** 60 fps.
+- **Heavily damaged (20%), first version:** 32–36 fps, because the shader looped over up to 75 cooled heat spots per pixel. Fixed with compaction plus shading only where damage exists.
+- **After the fix:** destroyed remnant with 140 fragments → 56 fps (slowest frame 27 ms).
+- **Phone emulation, Low:** 60 fps.
+
+### Bugs found and fixed during 3C
+- A shader variable name clash (`h`).
+- A polygonal crater outline (ray pattern).
+- Pale rims that read as snow.
+- An over-bright molten core.
+- Ash stacking into a uniform disk.
+- Remnant fissures hiding the local wounds.
+- The per-pixel cost of cooled heat spots.
+
+### Not verified / limitations
+- **Not tested on a real phone:** only emulated; phone GPU frame rates are unknown.
+- **The laser trail was drawn through the same `laserAim` call a drag uses**, because synthetic pointer events don't reach the 3D canvas and the browser tool's drags are instant. A real slow drag still needs a human check.
+- **Aiming uses the undeformed sphere:** deep craters are at most 8.5% of the radius, so the error is small; near the limb, a tap can land a little off.
+- **Not real geology:** the planet is not split into meshes and has no volumetric interior. Fragments are pooled chunks, and the "interior" is a shaded layer that shows where the crust is removed.
+- **Around 50% integrity the planet still shows mostly healthy surface,** because gameplay damage is unchanged and concentrated where you attack. It becomes extensive at about 20%.
+- The live meltdown and low-integrity crack shaders from 3B (orange line network) still dominate at very low integrity.
+- The Solar Smash reference screenshot was never received.
 
 ---
 

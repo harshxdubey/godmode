@@ -34,6 +34,8 @@ export type AimHandler = (phase: AimPhase, hit: SurfaceHit | null) => void;
 interface Props {
   textures: EarthTextures;
   segments: number;
+  /** Surface mesh resolution (higher in the sandbox so craters deform the geometry). Defaults to segments. */
+  surfaceSegments?: number;
   /** 0 healthy … 1 destroyed; derived from engine health. */
   damage: number;
   reducedMotion: boolean;
@@ -41,6 +43,8 @@ interface Props {
   damageField?: DamageField | null;
   /** 0 = paused, 1 = normal. */
   timeScale?: number;
+  /** Debug: false holds the planet's spin (repeatable screenshots). */
+  spin?: boolean;
   onSurfaceTap?: (hit: SurfaceHit) => void;
   /** Attack mode for hold powers: drags aim instead of tapping (camera rotation is disabled by the scene). */
   onAim?: AimHandler | null;
@@ -48,7 +52,7 @@ interface Props {
 
 const noRaycast = () => null;
 
-export function Earth({ textures, segments, damage, reducedMotion, surfaceRef, damageField, timeScale = 1, onSurfaceTap, onAim }: Props) {
+export function Earth({ textures, segments, surfaceSegments, damage, reducedMotion, surfaceRef, damageField, timeScale = 1, spin = true, onSurfaceTap, onAim }: Props) {
   const cloudsRef = useRef<THREE.Mesh>(null);
   const surfaceMatRef = useRef<THREE.ShaderMaterial>(null);
   const atmoMatRef = useRef<THREE.ShaderMaterial>(null);
@@ -83,13 +87,15 @@ export function Earth({ textures, segments, damage, reducedMotion, surfaceRef, d
       shader.uniforms.uCraterWorld = damageUniforms.uCraterWorld;
       shader.uniforms.uCraterCount = damageUniforms.uCraterCount;
       shader.uniforms.uFx = damageUniforms.uFx;
+      shader.uniforms.uDamageMap = damageUniforms.uDamageMap;
+      shader.uniforms.uSurfaceInv = damageUniforms.uSurfaceInv;
       shader.defines = { ...(shader.defines ?? {}), MAX_CRATERS: maxCraters };
       shader.vertexShader = "varying vec3 vCloudDir;\n" + shader.vertexShader.replace(
         "#include <begin_vertex>",
         "#include <begin_vertex>\n vCloudDir = normalize(mat3(modelMatrix) * position);",
       );
       shader.fragmentShader =
-        "varying vec3 vCloudDir;\nuniform vec4 uCraterWorld[MAX_CRATERS];\nuniform int uCraterCount;\nuniform vec4 uFx;\n" +
+        "varying vec3 vCloudDir;\nuniform vec4 uCraterWorld[MAX_CRATERS];\nuniform int uCraterCount;\nuniform vec4 uFx;\nuniform sampler2D uDamageMap;\nuniform mat3 uSurfaceInv;\n" +
         shader.fragmentShader.replace(
           "#include <alphamap_fragment>",
           `#include <alphamap_fragment>
@@ -100,7 +106,15 @@ export function Earth({ textures, segments, damage, reducedMotion, surfaceRef, d
             float d = acos(clamp(dot(normalize(vCloudDir), c.xyz), -1.0, 1.0));
             hole *= smoothstep(c.w * 0.8, c.w * 2.2, d);
           }
-          diffuseColor.a *= hole * uFx.y;`,
+          // permanent holes over every damaged region (from the damage map, in planet-local space)
+          vec3 sl = normalize(uSurfaceInv * normalize(vCloudDir));
+          float th = acos(clamp(sl.y, -1.0, 1.0));
+          float ph = atan(sl.z, -sl.x);
+          if (ph < 0.0) ph += 6.2831853;
+          vec4 dmc = texture2D(uDamageMap, vec2(ph / 6.2831853, 1.0 - th / 3.1415927));
+          float sev = max(max(dmc.g * 0.9, dmc.b * 0.6), clamp((0.502 - dmc.r) * 12.0, 0.0, 1.0));
+          hole *= 1.0 - 0.95 * smoothstep(0.2, 0.65, sev);
+          diffuseColor.a *= hole * uFx.y * (1.0 - 0.6 * uFx.z);`,
         );
     },
     [damageUniforms, maxCraters],
@@ -114,13 +128,14 @@ export function Earth({ textures, segments, damage, reducedMotion, surfaceRef, d
       // sqrt(1 - (1/shellScale)^2): where the planet's limb falls on the shell
       uLimb: { value: Math.sqrt(1 - 1 / (ATMOSPHERE_SCALE * ATMOSPHERE_SCALE)) },
       uAtmoTint: { value: new THREE.Vector4(0.29, 0.66, 1, 0) },
+      uDecay: { value: 0 },
     }),
     [],
   );
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.1) * timeScale; // avoid jumps after tab switch
-    const speed = reducedMotion ? 0.2 : 1;
+    const speed = (reducedMotion ? 0.2 : 1) * (spin ? 1 : 0);
     const surface = surfaceRef.current;
     const clouds = cloudsRef.current;
     const mat = surfaceMatRef.current;
@@ -140,7 +155,10 @@ export function Earth({ textures, segments, damage, reducedMotion, surfaceRef, d
       }
     }
     const atmo = atmoMatRef.current;
-    if (atmo) (atmo.uniforms.uAtmoTint.value as THREE.Vector4).copy(damageUniforms.uAtmoTint.value);
+    if (atmo) {
+      (atmo.uniforms.uAtmoTint.value as THREE.Vector4).copy(damageUniforms.uAtmoTint.value);
+      atmo.uniforms.uDecay.value = damageUniforms.uFx.value.z;
+    }
   });
 
   // ---- tap vs drag vs pinch discrimination ----
@@ -240,7 +258,7 @@ export function Earth({ textures, segments, damage, reducedMotion, surfaceRef, d
         onPointerMove={handleMove}
         onPointerOut={handleOut}
       >
-        <sphereGeometry args={[EARTH_RADIUS, segments, segments / 2]} />
+        <sphereGeometry args={[EARTH_RADIUS, surfaceSegments ?? segments, (surfaceSegments ?? segments) / 2]} />
         <shaderMaterial
           key={budgetKey /* recompile when the damage budget changes */}
           ref={surfaceMatRef}
@@ -263,7 +281,7 @@ export function Earth({ textures, segments, damage, reducedMotion, surfaceRef, d
           roughness={1}
           metalness={0}
           onBeforeCompile={cloudCompile}
-          customProgramCacheKey={() => `clouds-holes-${maxCraters}`}
+          customProgramCacheKey={() => `clouds-holes-map-${maxCraters}`}
         />
       </mesh>
 

@@ -1,15 +1,33 @@
 // GLSL for the Earth surface and atmosphere. Lighting uses a fixed world-space sun direction.
 
 export const earthVertex = /* glsl */ `
+  // Phase 3C: the sphere is displaced by the permanent damage map (R = signed height in radii),
+  // so craters, trenches and erosion are real geometry that changes the silhouette.
+  uniform sampler2D uDamageMap;
+  uniform vec4 uDamageInfo; // MAX_DEPTH, MAX_RIM, CRUST_DEPTH, displacement on/off
   varying vec2 vUv;
   varying vec3 vNormalW;
+  varying vec3 vEastW;
+  varying vec3 vNorthW;
   varying vec3 vPosW;
   varying vec3 vLocal; // planet-local direction: damage is computed here so it rotates with the planet
+  float decodeHeight(float r) {
+    float b = r * 255.0 - 128.0;
+    return b < 0.0 ? b / 128.0 * uDamageInfo.x : b / 127.0 * uDamageInfo.y;
+  }
   void main() {
     vUv = uv;
     vLocal = normalize(position);
-    vNormalW = normalize(mat3(modelMatrix) * normal);
-    vec4 wp = modelMatrix * vec4(position, 1.0);
+    float h = decodeHeight(texture2D(uDamageMap, uv).r) * uDamageInfo.w;
+    vec3 displaced = position * (1.0 + h);
+    vec3 east = vec3(vLocal.z, 0.0, -vLocal.x);
+    east = length(east) > 1e-4 ? normalize(east) : vec3(1.0, 0.0, 0.0);
+    vec3 north = cross(vLocal, east);
+    mat3 m = mat3(modelMatrix);
+    vNormalW = normalize(m * normal);
+    vEastW = normalize(m * east);
+    vNorthW = normalize(m * north);
+    vec4 wp = modelMatrix * vec4(displaced, 1.0);
     vPosW = wp.xyz;
     gl_Position = projectionMatrix * viewMatrix * wp;
   }
@@ -36,9 +54,12 @@ export const earthFragment = /* glsl */ `
   uniform vec4 uMeltState;  // x heat, y crack persistence, z instability, w shatter
   uniform vec4 uFx;         // x flash scale
   uniform float uTime;
-  uniform sampler2D uScarMap; // r = char, g = ice
+  uniform sampler2D uDamageMap; // permanent damage: r = height, g = char, b = fracture, a = ice
+  uniform vec4 uDamageInfo;     // MAX_DEPTH, MAX_RIM, CRUST_DEPTH, displacement on/off
   varying vec2 vUv;
   varying vec3 vNormalW;
+  varying vec3 vEastW;
+  varying vec3 vNorthW;
   varying vec3 vPosW;
   varying vec3 vLocal;
 
@@ -53,26 +74,86 @@ export const earthFragment = /* glsl */ `
     return mix(c, vec3(1.0, 0.85, 0.45), smoothstep(0.6, 1.0, h));
   }
   float quenchK(float q) { return q > 0.0 ? exp(-max(uTime - q, 0.0) * 2.5) : 1.0; }
+  float decodeHeight(float r) {
+    float b = r * 255.0 - 128.0;
+    return b < 0.0 ? b / 128.0 * uDamageInfo.x : b / 127.0 * uDamageInfo.y;
+  }
+  // thin network of crack lines (cellular look from two noise iso-lines)
+  float crackLines(vec3 p, float scale, float width) {
+    float a = 1.0 - smoothstep(0.0, width, abs(vnoise(p * scale) - 0.5));
+    float b = 1.0 - smoothstep(0.0, width * 0.8, abs(vnoise(p * scale * 2.3 + 7.1) - 0.5));
+    return max(a, b * 0.8);
+  }
 
   void main() {
-    vec3 n = normalize(vNormalW);
+    // ---- permanent damage map (canonical grid) ----
+    vec4 dm = texture2D(uDamageMap, vUv);
+    float h = decodeHeight(dm.r);
+    float depth = max(-h, 0.0);
+    float charM = dm.g;
+    float fracM = dm.b;
+    float decay = uFx.z; // 1 - integrity: drives progressive deterioration
+
+    // relief lighting: perturb the normal with the height-map slope (displaced geometry gets matching shading)
+    vec2 tx = vec2(1.0 / 512.0, 1.0 / 256.0);
+    float hE = decodeHeight(texture2D(uDamageMap, vUv + vec2(tx.x, 0.0)).r);
+    float hW = decodeHeight(texture2D(uDamageMap, vUv - vec2(tx.x, 0.0)).r);
+    float hN = decodeHeight(texture2D(uDamageMap, vUv + vec2(0.0, tx.y)).r);
+    float hS = decodeHeight(texture2D(uDamageMap, vUv - vec2(0.0, tx.y)).r);
+    float sinT = max(length(vLocal.xz), 0.08);
+    float gE = (hE - hW) / (2.0 * tx.x * 6.2831853 * sinT);
+    float gN = (hN - hS) / (2.0 * tx.y * 3.1415927);
+    vec3 n = normalize(normalize(vNormalW) - (gE * normalize(vEastW) + gN * normalize(vNorthW)) * 1.6 * uDamageInfo.w);
     vec3 v = normalize(cameraPosition - vPosW);
     float ndl = dot(n, uSunDir);
 
     vec3 day = texture2D(uDay, vUv).rgb;
     vec3 night = texture2D(uNight, vUv).rgb;
 
-    // scorched tint as the planet loses health (purely visual)
-    day = mix(day, day * vec3(0.75, 0.45, 0.32), uDamage * 0.55);
+    // global deterioration with real integrity loss: dusty, ash-darkened surface (local damage dominates)
+    day = mix(day, day * vec3(0.78, 0.6, 0.48), clamp(uDamage * 0.55 + decay * 0.45, 0.0, 0.6));
 
-    // ---- persistent damage ----
-    vec4 scarS = texture2D(uScarMap, vUv);
-    float scar = clamp(scarS.r, 0.0, 1.0);
     float crackN = vnoise(vLocal * 55.0) * 0.6 + vnoise(vLocal * 140.0) * 0.4;
-    day *= 1.0 - scar * (0.72 + 0.2 * crackN);           // baked char (cooled craters, trails)
-    night *= 1.0 - smoothstep(0.05, 0.4, scar);          // cities destroyed there
     vec3 dmgEmissive = vec3(0.0);
     float iceMelt = 0.0;
+
+    // ash fallout from a dying planet: grows with real integrity loss, never hides local damage
+    day = mix(day, vec3(0.17, 0.14, 0.12) * (0.8 + 0.4 * crackN), decay * decay * 0.3);
+    // expensive damage shading only where the map says there is damage (most pixels skip it)
+    float mantle = 0.0;
+    float fr = 0.0;
+    if (charM + fracM + depth * 20.0 + max(h, 0.0) * 40.0 > 0.003) {
+      // scorched ground fully REPLACES the healthy texture (no blue ocean / green land underneath)
+      vec3 rock = mix(vec3(0.055, 0.048, 0.042), vec3(0.19, 0.15, 0.12), vnoise(vLocal * 90.0));
+      rock *= 0.7 + 0.6 * crackN;
+      // as integrity falls, fractured ground also chars (damage spreads from where it is, not everywhere)
+      float charK = smoothstep(0.06, 0.7, max(charM, fracM * (0.3 + 0.7 * decay)));
+      day = mix(day, rock, charK * 0.96);
+      // ejecta/ash apron: partial darkening at low char
+      day *= 1.0 - smoothstep(0.0, 0.3, charM) * 0.25;
+      // raised, fractured crater rims: pale broken rock
+      float rimK = smoothstep(0.0015, 0.01, h);
+      day = mix(day, vec3(0.2, 0.16, 0.12) * (0.7 + 0.6 * crackN), rimK * 0.55);
+      // crater floors darken with depth
+      day *= 1.0 - smoothstep(0.004, 0.03, depth) * 0.45;
+      // fractures: dark crack network, glowing faintly (more as the planet fails)
+      fr = smoothstep(0.08, 0.7, fracM);
+      float lines = crackLines(vLocal, 9.0, 0.035) * fr;
+      day *= 1.0 - lines * 0.85;
+      dmgEmissive += lavaColor(0.3 + 0.3 * decay) * lines * (0.03 + 0.75 * decay * decay + 0.12 * smoothstep(0.6, 1.0, fracM));
+      // crust removal: exposed rocky mantle, then the glowing molten interior in the deepest wounds
+      float crustK = uDamageInfo.z;
+      mantle = smoothstep(crustK * 0.75, crustK * 1.15, depth);
+      float strata = vnoise(vLocal * 40.0 + vec3(0.0, depth * 300.0, 0.0));
+      vec3 mantleCol = mix(vec3(0.20, 0.085, 0.045), vec3(0.42, 0.19, 0.08), strata);
+      day = mix(day, mantleCol, mantle);
+      float coreK = smoothstep(uDamageInfo.x * 0.65, uDamageInfo.x * 0.95, depth);
+      float flow = vnoise(vLocal * 22.0 + vec3(uTime * 0.15));
+      float coreVein = smoothstep(0.35, 0.75, vnoise(vLocal * 48.0 + vec3(uTime * 0.08)));
+      dmgEmissive += lavaColor(0.22 + 0.3 * flow) * (mantle * (0.06 + 0.22 * flow * coreVein) + coreK * (0.3 + 0.5 * coreVein));
+    }
+    // cities destroyed wherever the ground is ruined
+    night *= 1.0 - smoothstep(0.08, 0.4, max(max(charM, fracM), depth * 25.0));
 
     for (int i = 0; i < MAX_CRATERS; i++) {
       if (i >= uCraterCount) break;
@@ -87,12 +168,7 @@ export const earthFragment = /* glsl */ `
       float t = d / r;
       float wob = (vnoise(vLocal * 38.0 + float(i)) - 0.5) * 0.22;   // irregular edges
       float tw = t + wob;
-      float bowl = 1.0 - smoothstep(0.45, 1.0, tw);
-      float rim = exp(-pow((tw - 1.02) / 0.16, 2.0));
-      float ejecta = step(1.0, tw) * (1.0 - smoothstep(1.0, 2.3, tw)) * (0.55 + 0.45 * crackN);
-      day *= mix(1.0, 0.08, bowl * info.z);
-      day *= 1.0 - 0.45 * ejecta * info.z;
-      day += vec3(0.10, 0.07, 0.05) * rim * info.z;
+      // (permanent bowl/rim/ejecta come from the damage map; this loop only adds temporary heat)
       // molten core, cooling over time (y = cooling constant); frozen craters cool at once
       float heat = exp(-age / info.y) * quenchK(info.w);
       float core = 1.0 - smoothstep(0.0, 0.75, tw);
@@ -125,7 +201,6 @@ export const earthFragment = /* glsl */ `
       float t = d / b.w + (vnoise(vLocal * 70.0 + float(i)) - 0.5) * 0.35;
       float core = 1.0 - smoothstep(0.25, 1.0, t);
       float glow = 1.0 - smoothstep(0.0, 2.2, t);
-      day *= mix(1.0, 0.22, core * info.z);
       float heat = exp(-age / info.y) * quenchK(info.w);
       dmgEmissive += lavaColor(heat) * core * heat * 2.4 * info.z;
       dmgEmissive += vec3(1.0, 0.35, 0.08) * glow * heat * heat * 0.35 * info.z;
@@ -156,15 +231,16 @@ export const earthFragment = /* glsl */ `
       iceMelt = max(iceMelt, meltHeat);
       if (ms.w > 0.0) {
         float cell = vnoise(vLocal * 4.0);
-        float fissure = 1.0 - smoothstep(0.0, 0.08, abs(cell - 0.5));
+        float fissure = 1.0 - smoothstep(0.0, 0.045, abs(cell - 0.5));
         day = mix(day, vec3(0.04, 0.03, 0.03) + day * 0.15, ms.w);
         night *= 1.0 - ms.w;
-        dmgEmissive += lavaColor(0.55) * fissure * ms.w * 1.6 + vec3(0.3, 0.04, 0.0) * ms.w * 0.2;
+        dmgEmissive *= 1.0 - 0.45 * ms.w; // the remnant cools: local wounds stay readable
+        dmgEmissive += lavaColor(0.45) * fissure * ms.w * 0.75 + vec3(0.3, 0.04, 0.0) * ms.w * 0.12;
       }
     }
 
     // absolute freeze: ice spreads from each point; hot ground melts it
-    float ice = clamp(scarS.g, 0.0, 1.0);
+    float ice = clamp(dm.a, 0.0, 1.0);
     float frostEdge = 0.0;
     for (int i = 0; i < MAX_FREEZE; i++) {
       if (i >= uFreezeCount) break;
@@ -180,13 +256,21 @@ export const earthFragment = /* glsl */ `
       frostEdge = max(frostEdge, exp(-pow((d - r) / 0.012, 2.0)) * (1.0 - smoothstep(info.y * 0.9, info.y * 1.3, age)));
     }
     ice *= 1.0 - clamp(iceMelt, 0.0, 1.0);
+    if (ice > 0.002) {
     vec3 iceCol = mix(vec3(0.58, 0.72, 0.88), vec3(0.82, 0.9, 0.97), vnoise(vLocal * 60.0));
     iceCol *= 0.86 + 0.14 * crackN;
+    // pressure ridges and fracture lines inside the ice sheet (surface detail, not a flat overlay)
+    float iceCracks = crackLines(vLocal, 26.0, 0.03);
+    iceCol *= 1.0 - iceCracks * 0.28;
+    iceCol += vec3(0.08, 0.1, 0.12) * (1.0 - smoothstep(0.0, 0.02, abs(vnoise(vLocal * 70.0) - 0.5)));
+    iceCol = mix(iceCol, iceCol * vec3(0.55, 0.62, 0.7), fr * 0.6); // fractured ground stays visible under ice
     float terrain = dot(day, vec3(0.299, 0.587, 0.114));
     iceCol *= 0.72 + 0.28 * clamp(terrain * 2.2, 0.0, 1.0); // relief and coastlines show through (never brighter than 1)
     iceCol = mix(iceCol, vec3(0.55, 0.75, 0.95), 0.18 * (1.0 - ice)); // bluish thin ice at the margins
     day = mix(day, iceCol, ice * 0.85);
+    }
     night *= 1.0 - ice;
+    dmgEmissive *= 1.0 - ice * 0.6; // ice dims old embers (structural damage stays)
     dmgEmissive += vec3(0.6, 0.85, 1.0) * frostEdge * 0.6 * uFx.x;
 
     float dayMix = smoothstep(-0.12, 0.28, ndl);
@@ -197,8 +281,8 @@ export const earthFragment = /* glsl */ `
       ? texture2D(uSpecular, vUv).r
       : smoothstep(0.08, 0.0, day.r - day.b * 0.6);
     oceanMask = max(oceanMask * (1.0 - ice), ice * 0.7);
-    vec3 h = normalize(uSunDir + v);
-    float spec = pow(max(dot(n, h), 0.0), 60.0) * oceanMask * dayMix;
+    vec3 hv = normalize(uSunDir + v);
+    float spec = pow(max(dot(n, hv), 0.0), 60.0) * oceanMask * dayMix;
     color += vec3(1.0, 0.95, 0.85) * spec * 0.55;
 
     // city lights only on the night side
@@ -211,7 +295,8 @@ export const earthFragment = /* glsl */ `
 
     // inner atmospheric rim (Fresnel), brighter on the lit side
     float fres = pow(1.0 - max(dot(n, v), 0.0), 3.0);
-    color += vec3(0.30, 0.62, 1.0) * fres * (0.15 + 0.85 * smoothstep(-0.25, 0.6, ndl)) * 0.9 * (1.0 - ms.w * 0.8);
+    float localAtmo = 1.0 - 0.75 * smoothstep(0.2, 0.8, max(charM, mantle)); // atmosphere torn away over wounds
+    color += vec3(0.30, 0.62, 1.0) * fres * (0.15 + 0.85 * smoothstep(-0.25, 0.6, ndl)) * 0.9 * (1.0 - ms.w * 0.8) * (1.0 - 0.5 * decay) * localAtmo;
 
     gl_FragColor = vec4(color, 1.0);
     #include <tonemapping_fragment>
@@ -237,6 +322,7 @@ export const atmosphereFragment = /* glsl */ `
   uniform vec4 uAtmoTint; // rgb + amount (ice: pale blue-white, meltdown: orange-red)
   uniform float uIntensity;
   uniform float uLimb;
+  uniform float uDecay; // 1 - integrity: thinner, dustier atmosphere
   varying vec3 vNormalW;
   varying vec3 vPosW;
   void main() {
@@ -247,8 +333,9 @@ export const atmosphereFragment = /* glsl */ `
     float x = clamp(-dot(n, v) / uLimb, 0.0, 1.0);
     float rim = pow(x, 3.0);
     float sun = 0.12 + 0.88 * smoothstep(-0.35, 0.55, dot(n, uSunDir));
-    float a = rim * sun * uIntensity * (1.0 + uAtmoTint.a * 0.35);
+    float a = rim * sun * uIntensity * (1.0 + uAtmoTint.a * 0.35) * (1.0 - 0.55 * uDecay);
     vec3 col = mix(uColor, uAtmoTint.rgb, clamp(uAtmoTint.a, 0.0, 1.0));
+    col = mix(col, vec3(0.75, 0.5, 0.32), uDecay * 0.6 * (1.0 - uAtmoTint.a));
     gl_FragColor = vec4(col * a, a);
     #include <colorspace_fragment>
   }

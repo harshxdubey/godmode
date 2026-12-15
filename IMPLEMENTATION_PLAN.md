@@ -64,8 +64,19 @@ R3F canvas, textured rotating Earth (licensed 2K maps from Solar System Scope, C
 Engine events → meteor trajectory/impact, shield bubble, deflection, solar flare, ice, repair glow, pulse ring, slow-time, heat tint; damage marks; pooled particles; optional licensed sound with mute.
 **Checkpoint:** every power/threat has a matching visible effect; UI agrees with engine; no double resolution; mute works.
 
+#### Phase 3C · Persistent planetary destruction (done, awaiting visual approval)
+Canonical damage grid `sandbox/planetDamage.ts` (512×256: height, char, fracture, ice; crust removal derived from depth),
+owned by `SandboxApp` so it survives quality changes; uploaded as one reused RGBA8 DataTexture; vertex displacement
+(dense sandbox mesh) + slope-based relief shading; layered crust → mantle → molten interior; cloud holes and night-light
+loss from the map; integrity-driven deterioration. Live crater/burn lists now hold only temporary heat and are compacted
+once cool. Debug panel with `?debug=1`.
+
 ### Phase 4 · Runtime AI + RAG (mandatory)
-Server-side provider adapter (approved school API — **owner must confirm provider/model/key**), `/api/command` and `/api/opponent` routes, zod schemas + rule validation, 30–50 knowledge entries with keyword/tag retrieval (top 3–5), debug panel (retrieved IDs, sanitized JSON, latency, outcome), input limit 500 chars, timeout, one retry, rate limiting, stale-response guards, labelled offline practice fallback. Text command bar. Test 20 varied inputs, injection, retrieval on/off.
+**Provider decided by owner (16 Dec 2026): Google Gemini Developer API, free tier**, official `@google/genai` SDK,
+structured JSON output; env `AI_PROVIDER=gemini`, `GEMINI_API_KEY`, `GEMINI_MODEL` (preferred `gemini-3.5-flash-lite`,
+subject to a real availability test). Owner sets the key in `.env.local` / Vercel himself — never pasted in chat.
+Order: one minimal live request → AI Power Forge → adaptive CHAOS opponent + local RAG → AI challenges. No paid tools,
+no billing, no per-frame calls, 429 handled gracefully. Server-side provider adapter, `/api/command` and `/api/opponent` routes, zod schemas + rule validation, 30–50 knowledge entries with keyword/tag retrieval (top 3–5), debug panel (retrieved IDs, sanitized JSON, latency, outcome), input limit 500 chars, timeout, one retry, rate limiting, stale-response guards, labelled offline practice fallback. Text command bar. Test 20 varied inputs, injection, retrieval on/off.
 **Checkpoint:** live model returns valid actions; defence history changes CHAOS choices; retrieval trace visible.
 
 ### Phase 5 · Deploy core (needs owner approval)

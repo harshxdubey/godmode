@@ -83,6 +83,6 @@ export function useWebGLSupport(): boolean {
 
 /** Per-quality render budget. Keep all perf knobs in one place. */
 export const QUALITY_PRESETS = {
-  low: { dpr: [1, 1.25] as [number, number], segments: 64, stars: 2500, antialias: false, anisotropy: 2 },
-  high: { dpr: [1, 2] as [number, number], segments: 128, stars: 7000, antialias: true, anisotropy: 8 },
+  low: { dpr: [1, 1.25] as [number, number], segments: 64, surfaceSegments: 192, stars: 2500, antialias: false, anisotropy: 2 },
+  high: { dpr: [1, 2] as [number, number], segments: 128, surfaceSegments: 320, stars: 7000, antialias: true, anisotropy: 8 },
 } as const;

@@ -5,6 +5,7 @@
 
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect } from "react";
+import * as THREE from "three";
 import type { MeteorPlan } from "@/sandbox/actions";
 import type { Vec2, Vec3 } from "@/sandbox/geo";
 import type { SurfaceKind } from "@/sandbox/state";
@@ -47,6 +48,8 @@ export interface SandboxSceneApi {
   startMeltdown(o: MeltdownStart): boolean;
   /** Play the destruction sequence (only once until reset). */
   destroy(): void;
+  /** Show the already-destroyed remnant without replaying the sequence (stage rebuilt). */
+  showRemnant(): void;
   setIntegrity(v: number): void;
   setFxSettings(s: { shake: number; flash: number }): void;
   /** Land/ocean from the day map at a UV (deterministic for a given texture). */
@@ -54,6 +57,8 @@ export interface SandboxSceneApi {
   /** Clear all visual damage, effects and pending attacks. */
   reset(): void;
   stats(): SceneStats;
+  /** Dev/testing: planet-local direction currently facing the camera (offset by lat/lon degrees). */
+  facing(dLat?: number, dLon?: number): Vec3 | null;
 }
 
 interface Props {
@@ -128,6 +133,7 @@ export function SandboxEffects({ engine, damage, timeScale, onReady, onFx }: Pro
       startBlackHole: (o) => engine.blackHole.start(o),
       startMeltdown: (o) => engine.meltdown.start(o),
       destroy: () => engine.destruction.start(),
+      showRemnant: () => engine.destruction.showRemnant(),
       setIntegrity: (v) => engine.setIntegrity(v),
       setFxSettings: (s) => engine.setFxSettings(s.shake, s.flash),
       classifySurface: classify,
@@ -135,6 +141,21 @@ export function SandboxEffects({ engine, damage, timeScale, onReady, onFx }: Pro
         engine.reset();
         damage.reset();
         damage.setTime(0);
+      },
+      facing(dLat = 0, dLon = 0) {
+        const surface = surfaceRef.current;
+        if (!surface) return null;
+        const cam = get().camera;
+        const up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
+        const right = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion);
+        const toCam = cam.position.clone().normalize();
+        const k = Math.PI / 180;
+        const w = toCam.multiplyScalar(Math.cos(dLat * k) * Math.cos(dLon * k))
+          .add(up.multiplyScalar(Math.sin(dLat * k)))
+          .add(right.multiplyScalar(Math.sin(dLon * k) * Math.cos(dLat * k)))
+          .normalize();
+        const local = surface.worldToLocal(w.add(surface.getWorldPosition(new THREE.Vector3()))).normalize();
+        return [local.x, local.y, local.z];
       },
       stats: () => ({
         asteroids: engine.activeAsteroids,

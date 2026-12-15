@@ -14,13 +14,15 @@ import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { AimHandler, SurfaceHit } from "@/components/scene/Earth";
 import type { FxEvent } from "@/components/scene/effects/EffectsEngine";
 import type { SandboxSceneApi } from "@/components/scene/effects/SandboxEffects";
-import { setQuality, useQuality } from "@/lib/graphics";
+import { QUALITY_PRESETS, setQuality, useQuality } from "@/lib/graphics";
 import { SandboxAudio } from "@/lib/sandboxAudio";
 import { updateSettings, useSandboxSettings } from "@/lib/sandboxSettings";
 import { planMeteorShower, validateAction, type PowerAction } from "@/sandbox/actions";
-import { dirToUv, type Vec3 } from "@/sandbox/geo";
+import { dirToUv, targetFromLatLon, type Vec3 } from "@/sandbox/geo";
 import { SANDBOX_POWERS, freezeRadius, type PowerCategory, type SandboxPowerId } from "@/sandbox/registry";
+import { PlanetDamage } from "@/sandbox/planetDamage";
 import { formatPopulation, initialSandboxState, sandboxReducer } from "@/sandbox/state";
+import { DamageDebugPanel } from "./DamageDebugPanel";
 import { AiCommandPanel } from "./AiCommandPanel";
 import { PowerIcon } from "./PowerIcon";
 import { PowerToolbar } from "./PowerToolbar";
@@ -67,18 +69,22 @@ export function SandboxApp() {
   const quality = useQuality();
   const settings = useSandboxSettings();
   const [audio] = useState(() => new SandboxAudio());
+  // Canonical permanent planet damage: owned here (not by the 3D stage) so it survives quality changes.
+  const [grid] = useState(() => new PlanetDamage());
+  const [debug, setDebug] = useState(false);
+  const [spin, setSpin] = useState(true);
   const apiRef = useRef<SandboxSceneApi | null>(null);
   const destroyTriggered = useRef(false);
   // latest values for stable callbacks (updated after render, read only in handlers)
-  const live = useRef({ selected, intensity, destroyed: false });
+  const live = useRef({ selected, intensity, destroyed: false, integrity: 100 });
 
   const def = SANDBOX_POWERS[selected];
   const holdPower = def.interaction === "hold";
   const timeScale = paused ? 0 : SPEEDS[speedIdx];
 
   useEffect(() => {
-    live.current = { selected, intensity, destroyed: sim.destroyed };
-  }, [selected, intensity, sim.destroyed]);
+    live.current = { selected, intensity, destroyed: sim.destroyed, integrity: sim.integrity };
+  }, [selected, intensity, sim.destroyed, sim.integrity]);
 
   const say = useCallback((msg: string) => setToast((t) => ({ msg, n: (t?.n ?? 0) + 1 })), []);
 
@@ -96,6 +102,10 @@ export function SandboxApp() {
 
   const onReady = useCallback((api: SandboxSceneApi | null) => {
     apiRef.current = api;
+    if (!api) return;
+    // a rebuilt stage (quality change) picks up the current planet: same damage grid, integrity, remnant
+    api.setIntegrity(live.current.integrity);
+    if (live.current.destroyed) api.showRemnant();
   }, []);
 
   const onFx = useCallback((e: FxEvent) => audio.cue(e), [audio]);
@@ -266,14 +276,14 @@ export function SandboxApp() {
   };
 
   const toggleQuality = () => {
-    // The 3D stage is rebuilt for a new quality level, so visuals and stats reset together.
+    // The 3D stage is rebuilt for the new quality level. Permanent damage lives in `grid` and in the
+    // simulation, so the planet keeps every crater; only effects in progress (beam, black hole,
+    // meltdown, meteors still in flight) are stopped.
+    apiRef.current?.laserStop();
     apiRef.current = null;
     audio.stopAll();
-    dispatch({ type: "RESET" });
-    destroyTriggered.current = false;
-    setShowDestroyed(false);
     setQuality(quality === "high" ? "low" : "high");
-    say("Graphics changed — planet restored.");
+    say("Graphics changed — damage kept, active effects stopped.");
   };
 
   // Dev-only debug hook used for automated browser checks (never in production builds).
@@ -282,6 +292,16 @@ export function SandboxApp() {
     (window as unknown as Record<string, unknown>).__godmodeSandbox = {
       sim: () => sim,
       scene: () => apiRef.current?.stats() ?? null,
+      damage: () => grid.stats(),
+      damageAt: (dir: Vec3) => grid.sample(dir),
+      holdSpin: (hold: boolean) => setSpin(!hold),
+      /** Steer an active laser exactly as a pointer drag does (onAim → laserAim). */
+      laserAim: (dir: Vec3 | null) => apiRef.current?.laserAim(dir),
+      /** Surface target facing the camera, offset by degrees (for repeatable screenshots). */
+      facing: (dLat = 0, dLon = 0) => {
+        const dir = apiRef.current?.facing(dLat, dLon);
+        return dir ? { dir, uv: dirToUv(dir) } : null;
+      },
       audio: () => ({ state: audio.state, loops: audio.activeLoops }),
       /** Same validated path the future AI will use. */
       act: (input: unknown) => {
@@ -289,7 +309,31 @@ export function SandboxApp() {
         return c.ok ? (runAction(c.action) ?? "ok") : c.error;
       },
     };
-  }, [sim, audio, runAction]);
+  }, [sim, audio, runAction, grid]);
+
+  // Debug panel: only with ?debug=1 in the address bar. Never part of the default player UI.
+  useEffect(() => {
+    const t = setTimeout(() => setDebug(new URLSearchParams(window.location.search).get("debug") === "1"), 0);
+    return () => clearTimeout(t);
+  }, []);
+
+  // Deterministic calibration scenario for the debug panel: fixed targets, same validated path as players.
+  const runScenario = useCallback(() => {
+    const steps: { power: SandboxPowerId; lat: number; lon: number; intensity: number }[] = [
+      { power: "asteroid", lat: 15, lon: -20, intensity: 3 },
+      { power: "asteroid", lat: 15, lon: -20, intensity: 3 },
+      { power: "asteroid", lat: 15, lon: -20, intensity: 3 },
+      { power: "meteor_shower", lat: -10, lon: -45, intensity: 2 },
+      { power: "freeze", lat: 35, lon: -55, intensity: 2 },
+    ];
+    steps.forEach((st, i) =>
+      setTimeout(() => {
+        const c = validateAction({ power: st.power, target: targetFromLatLon(st.lat, st.lon), intensity: st.intensity }, { destroyed: live.current.destroyed });
+        if (c.ok) runAction(c.action);
+      }, i * 700),
+    );
+  }, [runAction]);
+  const sceneStats = useCallback(() => apiRef.current?.stats() ?? null, []);
 
   const integrityColor = sim.integrity > 60 ? "#4ade80" : sim.integrity > 25 ? "#fbbf24" : "#f87171";
   const level = intensity[selected];
@@ -306,6 +350,8 @@ export function SandboxApp() {
         <SandboxStage
           key={quality}
           quality={quality}
+          grid={grid}
+          spin={spin}
           timeScale={timeScale}
           recenterToken={recenterToken}
           onSurfaceTap={onSurfaceTap}
@@ -315,6 +361,12 @@ export function SandboxApp() {
           bloom={settings.bloom}
         />
       </div>
+
+      {debug && (
+        <div className="pointer-events-none absolute left-2 top-28 z-30">
+          <DamageDebugPanel grid={grid} stats={sceneStats} segments={QUALITY_PRESETS[quality].surfaceSegments} onScenario={runScenario} spin={spin} onToggleSpin={() => setSpin((v) => !v)} />
+        </div>
+      )}
 
       {/* ---------- top HUD ---------- */}
       <div className="pointer-events-none absolute inset-x-0 top-0 z-10 px-3 pt-[max(10px,env(safe-area-inset-top))] sm:px-5">

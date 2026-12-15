@@ -222,7 +222,13 @@ export class LaserFx {
     this.burnClock += dt;
     const moved = this.lastBurn.lengthSq() === 0 ? Infinity : this.cur.angleTo(this.lastBurn);
     if (this.burnClock >= 0.03 && (moved > radius * 0.55 || this.burnClock > 0.2)) {
-      fx.damage.addBurn([this.cur.x, this.cur.y, this.cur.z], radius, fx.simTime, 1, 7);
+      const cur: Vec3 = [this.cur.x, this.cur.y, this.cur.z];
+      fx.damage.addBurn(cur, radius, fx.simTime, 1, 7); // temporary molten glow
+      // permanent trench: interpolated along the arc since the last sample (no gaps on fast drags);
+      // depth comes from simulation time spent firing, so it is frame-rate independent
+      const from: Vec3 = this.lastBurn.lengthSq() === 0 ? cur : [this.lastBurn.x, this.lastBurn.y, this.lastBurn.z];
+      const jump = this.lastBurn.lengthSq() === 0 ? 0 : this.cur.angleTo(this.lastBurn);
+      fx.damage.addTrench(jump > 0.6 ? cur : from, cur, radius * 0.8, 0.02 * (0.7 + 0.3 * o.intensity) * this.burnClock);
       this.lastBurn.copy(this.cur);
       this.burnClock = 0;
     }

@@ -36,6 +36,8 @@ export interface PlanetSceneProps {
   recenterToken?: number;
   /** Sandbox attack mode (hold powers): one-finger/mouse drags aim instead of rotating the camera. */
   onAim?: AimHandler | null;
+  /** Debug: hold the planet's spin. */
+  spin?: boolean;
 }
 
 class SceneErrorBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
@@ -52,7 +54,7 @@ class SceneErrorBoundary extends Component<{ fallback: ReactNode; children: Reac
 }
 
 function PlanetSceneInner({
-  health, quality, fallback, children, fill, damageField, timeScale = 1, onSurfaceTap, recenterToken = 0, onAim = null,
+  health, quality, fallback, children, fill, damageField, timeScale = 1, onSurfaceTap, recenterToken = 0, onAim = null, spin = true,
 }: PlanetSceneProps) {
   const webgl = useWebGLSupport();
   const reducedMotion = useReducedMotion();
@@ -86,6 +88,8 @@ function PlanetSceneInner({
                 <Earth
                   textures={textures}
                   segments={preset.segments}
+                  surfaceSegments={damageField ? preset.surfaceSegments : preset.segments}
+                  spin={spin}
                   damage={damage}
                   reducedMotion={reducedMotion}
                   surfaceRef={surfaceRef}

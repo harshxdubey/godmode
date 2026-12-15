@@ -28,6 +28,12 @@ Persistent instructions for Claude Code in this repository. Read this first in e
 - **Visuals never compute gameplay.** Effects render the `TurnResult` the engine produced.
 - Next.js 16 with `cacheComponents`: never call `Math.random()`, `Date.now()` or `crypto.randomUUID()` during render in client components. Generate seeds/IDs inside event handlers or effects.
 - `localStorage` access only inside effects / handlers (`lib/storage.ts`).
+- **Sandbox damage (Phase 3C):** permanent damage lives ONLY in the canonical grid `sandbox/planetDamage.ts`
+  (owned by `SandboxApp`, survives quality changes, cleared only by reset). Effects stamp it through
+  `DamageField` (`addCrater/addTrench/addErosion/addFractures/addFreeze`). Live uniform lists are temporary heat
+  only. Never allocate a texture/mesh per attack; never read GPU data back per frame.
+- **Phase 4 AI provider:** Gemini (`@google/genai`, free tier). Env: `AI_PROVIDER`, `GEMINI_API_KEY`, `GEMINI_MODEL`.
+  Never ask for the key in chat; no paid tools/billing without the owner's permission.
 
 ## Layout
 ```

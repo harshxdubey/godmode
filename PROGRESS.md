@@ -8,7 +8,7 @@ Only real, observed evidence goes here. Nothing in this file is simulated.
 | 2 · Basic 3D scene | ✅ Built and tested with real textures; awaiting approval | 15 Dec 2026 |
 | 3A · Sandbox UI, targeting, persistent asteroid damage | ✅ Approved, committed (tag `phase-3a`); not deployed | 15 Dec 2026 |
 | 3B · All six powers, sound, destruction sequence, polish | ✅ Committed (tag `phase-3b`) and deployed on owner's request | 16 Dec 2026 |
-| 3C · Real-time persistent planetary destruction | ✅ Built and tested locally, committed (tag `phase-3c`); NOT deployed; awaiting visual approval | 16 Dec 2026 |
+| 3C · Real-time persistent planetary destruction | ✅ Committed (tag `phase-3c`) and deployed (owner's auto-deploy rule); awaiting visual approval | 16 Dec 2026 |
 | 4 · Runtime AI + RAG (Gemini, free tier) | ⏳ Not started (waits for 3C approval) | — |
 | 5 · Deploy core | ⏳ Not started (needs approval) | — |
 | 6 · User testing | ⏳ Not started | — |
@@ -111,6 +111,10 @@ The camera and planet orientation were fixed for A–E using the debug "hold rot
 - Ash stacking into a uniform disk.
 - Remnant fissures hiding the local wounds.
 - The per-pixel cost of cooled heat spots.
+
+### Deployment
+- **16 Dec 2026, deployed** to https://godmode-livid.vercel.app under the owner's new standing auto-deploy rule (saved in CLAUDE.md).
+- **Checked live:** `/`, `/sandbox`, `/guardian` and the textures all return 200. On the live `/sandbox`, a real click made an asteroid crater: integrity 96%, a permanent dented crater that stayed in place as the planet rotated, and no console errors.
 
 ### Not verified / limitations
 - **Not tested on a real phone:** only emulated; phone GPU frame rates are unknown.

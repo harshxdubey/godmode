@@ -1,0 +1,3 @@
+GODMODE update — Phase 3C is now LIVE at https://godmode-livid.vercel.app (/sandbox). New standing rule from owner: every finished version that passes tests, typecheck, lint and build is auto-deployed to production and verified live (saved in CLAUDE.md). Paid features still need approval.
+Live check (actual): /, /sandbox, /guardian, textures → 200; real click on live sandbox made a permanent dented crater (integrity 96%), no console errors.
+Still pending: owner's visual approval of Phase 3C; real-phone test. Next: Phase 4 (Gemini free tier) once approved and the key is set in .env.local + Vercel.

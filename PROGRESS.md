@@ -6,11 +6,75 @@ Only real, observed evidence goes here. Nothing in this file is simulated.
 |---|---|---|
 | 1 · Foundation | ✅ Approved (git tag `phase-1`) | 15 Dec 2026 |
 | 2 · Basic 3D scene | ✅ Built and tested with real textures; awaiting approval | 15 Dec 2026 |
-| 3 · Visual effects | ⏳ Not started | — |
+| 3A · Sandbox UI, targeting, persistent asteroid damage | ✅ Built and tested locally; not committed or deployed; awaiting approval | 15 Dec 2026 |
+| 3B / 3C · More powers, sound, polish | ⏳ Not started | — |
 | 4 · Runtime AI + RAG | ⏳ Not started (needs approved provider/model/key) | — |
 | 5 · Deploy core | ⏳ Not started (needs approval) | — |
 | 6 · User testing | ⏳ Not started | — |
 | 7 · Stretch modes | ⏳ Not started | — |
+
+---
+
+## Phase 3A · Destruction Sandbox: interface, targeting, persistent asteroid damage — 15 Dec 2026
+
+Scope changed by the owner: Phase 3 is now a real-time **Destruction Sandbox** mode (3A/3B/3C). Guardian vs CHAOS is kept unchanged.
+Note: the owner mentioned Solar Smash reference screenshots/video, but none were attached in the session, so the design follows the written spec with original GODMODE visuals.
+
+### Built
+- Checkpoint: tag `pre-phase-3` on `38fcb2f` before any change.
+- **Routes:** `/` = mode select over the live planet; `/sandbox` = new mode; `/guardian` = existing game (unchanged apart from a home link). `viewportFit: cover` + `env(safe-area-inset-*)` padding for iPhone.
+- **Sandbox engine (pure, tested), `sandbox/`:**
+  - `registry.ts`: 6 powers with category, interaction (tap/hold), implemented flag, deterministic damage values.
+  - `geo.ts`: planet-local direction ↔ UV ↔ lat/lon, matching three.js sphere UVs.
+  - `state.ts`: reducer for IMPACT/RESET. Integrity −4 per asteroid; population −2% on land, −0.6% on ocean; destroyed at 0; unlimited actions; invalid actions rejected.
+  - `commands.ts`: AI-ready lat/lon command validation and a registry description for a future model. **No AI is implemented.**
+- **Direct targeting:** R3F raycast on the surface mesh. Clouds and atmosphere are excluded from raycasts. The hit is converted to planet-local direction + UV. A tap counts only if the pointer moved ≤ 8 px, the press was ≤ 450 ms and no second finger touched (pinch). Drags rotate the camera.
+- **Persistent damage (`components/scene/damage/DamageField.ts` + surface shader):**
+  - The newest 32 craters (16 on Low) are shader uniforms in planet-local 3D. The shader draws a dark bowl, rim, ejecta, a noise-veined molten core cooling over about 14 s, a brief surface flash and a thin shockwave ring travelling along the surface. It uses angular distance, so there are no UV seams.
+  - Every crater is also baked additively into a 2K/1K "scar map" texture (wraps across the seam, widens toward the poles), so damage never disappears even after leaving the live list. Overlaps accumulate.
+  - Clouds get holes blasted over live craters (world-space, so it stays aligned while clouds drift).
+  - City lights are removed under scars.
+- **Effects engine (`components/scene/effects/EffectsEngine.ts`), pooled, imperative, no per-frame React state:**
+  - Burning asteroids (deformed rock + glow + ember trail + trajectory line) that track the rotating planet.
+  - One-draw-call additive particle system for fire, sparks and trail embers (2,200 High / 700 Low).
+  - Instanced debris with radial gravity (140 / 48).
+  - Flash sprites, and camera shake applied to the scene root.
+  - Automatic emission reduction when the average frame time rises above 26 ms.
+  - `reset()` cancels in-flight asteroids (generation counter), so no late impacts. `dispose()` frees GPU resources.
+- **Interface:**
+  - Full-screen canvas with a floating HUD: home, re-centre camera, pause/resume, speed 0.5×/1×/2×.
+  - Planet selector (Earth only, honest "more later") and reset.
+  - Integrity bar and Civilization counter.
+  - Bottom toolbar with 5 expandable categories and illustrated square tiles (original SVGs). The selected tile has a blue border and glow; locked 3B tiles are labelled.
+  - The AI panel says plainly that it is not connected.
+
+### Tests (actual)
+| Check | Result |
+|---|---|
+| `npm test` | **41/41** (26 original + 15 new: coordinates, accumulation, land/ocean, overlaps, clamp/destroyed, invalid actions, reset, Guardian isolation, AI command validation) |
+| typecheck / lint | 0 errors / 0 problems |
+| `npm run build` | success; static routes `/`, `/sandbox`, `/guardian` |
+| Tap Earth → attack at that spot (built-in browser, desktop) | Sahara tap → crater on the Sahara; stored region classified **land** (population 8.10 B → 7.94 B = −2%); coastal tap at lat 8.6°, lon −13.7° classified ocean |
+| Drag does not attack | two drags: impacts 1 → 1 |
+| Damage stays attached | rotated the camera away to the Americas and back: crater still on the Sahara |
+| Concurrent attacks | 5 rapid taps → 5 asteroids in flight at once → 6 impacts total, integrity 76% |
+| Reset clears everything | reset with 2 asteroids in flight → 2.5 s later: 0 impacts, 0 craters, 0 particles, 0 debris, integrity 100%, 8.10 B |
+| Pause / speed | paused: sim clock advanced 0 s in 1 s; resumed: 1.0 s; speed cycles 0.5×/1×/2× |
+| Locked power | tapping Meteor Shower shows "arrives in Phase 3B", selection unchanged |
+| Performance (Apple M4 Mac, built-in browser, High) | 60 fps over 3 s with 8 asteroids impacting; worst frame 22 ms; adaptive emission stayed at 1.0 |
+| Mobile **emulation** 375×812 | Earth ≈ 88% of width; HUD and toolbar don't cover the planet; tap attack works; category labels shortened to fit |
+| Guardian vs CHAOS at `/guardian` | full run with real clicks: victory, 2700 = 925 + 970 + 805 |
+| Console | only the known optional specular-map 404 |
+
+Bug found and fixed during testing: React Three Fiber clones scalar shader uniforms, so the crater count and clock stayed at 0 and craters didn't render. Fixed by copying them into the material each frame.
+
+### Not verified / limitations
+- **Not tested on a real phone.** Real touch tap vs pinch, and phone frame rate, are unverified (only desktop mouse + emulated viewport).
+- No bloom post-processing yet (glow is additive sprites/particles); no sound yet. Both planned for 3B/3C.
+- Only Asteroid is playable; the other five powers are visible but locked (3B).
+- Craters older than the newest 32 lose their molten detail but keep the baked scar. Scar shapes are approximate near the poles.
+- Land/ocean classification uses day-map colour, so it can misjudge coastlines, ice and deserts at edges.
+- Phase 3A is **not committed and not deployed** (the public link still shows Phase 2).
 
 ---
 

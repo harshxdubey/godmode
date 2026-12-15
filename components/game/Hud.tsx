@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { LEVELS, MAX_ENERGY, MAX_HEALTH, START_LIVES } from "@/engine/registry";
 import type { GameState } from "@/engine/types";
 import type { Quality } from "@/lib/graphics";
@@ -32,7 +33,7 @@ export function Hud({ state, highScore, quality, onToggleQuality }: Props) {
     <header className="pointer-events-none absolute inset-x-0 top-0 z-10 px-4 pt-3 sm:px-6 sm:pt-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-[11px] uppercase tracking-[0.25em] text-slate-400">
         <div>
-          <span className="font-semibold text-[#20BFFF]">Godmode</span>
+          <Link href="/" className="pointer-events-auto font-semibold text-[#20BFFF] hover:text-white" aria-label="Home">⌂ Godmode</Link>
           <span className="mx-2 text-slate-600">/</span>
           <span className="text-slate-200">L{state.level} {lvl.name}</span>
           <span className="mx-2 text-slate-600">/</span>

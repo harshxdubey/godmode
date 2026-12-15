@@ -7,11 +7,13 @@
 
 import { OrbitControls, Stars } from "@react-three/drei";
 import { Canvas } from "@react-three/fiber";
-import { Component, memo, type ReactNode } from "react";
+import { Component, memo, useMemo, useRef, type ReactNode } from "react";
 import * as THREE from "three";
 import { QUALITY_PRESETS, useReducedMotion, useWebGLSupport, type Quality } from "@/lib/graphics";
 import { CameraRig } from "./CameraRig";
-import { Earth, SUN_DIR } from "./Earth";
+import type { DamageField } from "./damage/DamageField";
+import { Earth, SUN_DIR, type SurfaceHit } from "./Earth";
+import { PlanetContext } from "./PlanetContext";
 import { useEarthTextures } from "./textures";
 
 export interface PlanetSceneProps {
@@ -20,8 +22,18 @@ export interface PlanetSceneProps {
   quality: Quality;
   /** Rendered instead of the canvas when WebGL is unavailable or crashes. */
   fallback: ReactNode;
-  /** Phase 3 effect layers, rendered inside the Canvas. */
+  /** Phase 3 effect layers, rendered inside the Canvas (inside the shaking root). */
   children?: ReactNode;
+  /** Fraction of the limiting viewport dimension the planet (with atmosphere) fills. */
+  fill?: number;
+  /** Sandbox only: persistent damage field rendered by the surface shader. */
+  damageField?: DamageField | null;
+  /** Sandbox only: 0 = paused, 1 = normal speed. */
+  timeScale?: number;
+  /** Sandbox only: called for a deliberate tap/click on the planet (never for drags/pinches). */
+  onSurfaceTap?: (hit: SurfaceHit) => void;
+  /** Change this number to smoothly re-centre the camera. */
+  recenterToken?: number;
 }
 
 class SceneErrorBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
@@ -37,12 +49,17 @@ class SceneErrorBoundary extends Component<{ fallback: ReactNode; children: Reac
   }
 }
 
-function PlanetSceneInner({ health, quality, fallback, children }: PlanetSceneProps) {
+function PlanetSceneInner({
+  health, quality, fallback, children, fill, damageField, timeScale = 1, onSurfaceTap, recenterToken = 0,
+}: PlanetSceneProps) {
   const webgl = useWebGLSupport();
   const reducedMotion = useReducedMotion();
   const preset = QUALITY_PRESETS[quality];
   const textures = useEarthTextures(preset.anisotropy);
   const damage = Math.max(0, Math.min(1, 1 - health / 100));
+  const surfaceRef = useRef<THREE.Mesh>(null);
+  const rootRef = useRef<THREE.Group>(null);
+  const ctx = useMemo(() => ({ surfaceRef, rootRef, textures }), [textures]);
 
   if (!webgl) return <>{fallback}</>;
 
@@ -61,10 +78,23 @@ function PlanetSceneInner({ health, quality, fallback, children }: PlanetScenePr
           <ambientLight intensity={0.015} />
           <directionalLight position={SUN_DIR.clone().multiplyScalar(10)} intensity={2.6} color="#fff6ea" />
           <Stars radius={80} depth={60} count={preset.stars} factor={3.2} saturation={0} fade speed={reducedMotion ? 0 : 0.35} />
-          {textures && (
-            <Earth textures={textures} segments={preset.segments} damage={damage} reducedMotion={reducedMotion} />
-          )}
-          {children}
+          <PlanetContext.Provider value={ctx}>
+            <group ref={rootRef}>
+              {textures && (
+                <Earth
+                  textures={textures}
+                  segments={preset.segments}
+                  damage={damage}
+                  reducedMotion={reducedMotion}
+                  surfaceRef={surfaceRef}
+                  damageField={damageField}
+                  timeScale={timeScale}
+                  onSurfaceTap={onSurfaceTap}
+                />
+              )}
+              {textures && children}
+            </group>
+          </PlanetContext.Provider>
           <OrbitControls
             makeDefault
             enablePan={false}
@@ -74,7 +104,7 @@ function PlanetSceneInner({ health, quality, fallback, children }: PlanetScenePr
             zoomSpeed={1.1}
             touches={{ ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_ROTATE }}
           />
-          <CameraRig />
+          <CameraRig fill={fill} recenterToken={recenterToken} />
         </Canvas>
       </div>
       {!textures && (

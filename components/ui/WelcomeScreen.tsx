@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { LEVELS, START_LIVES } from "@/engine/registry";
 import { PRACTICE_OPPONENT_LABEL } from "@/engine/practiceOpponent";
 
@@ -8,7 +9,8 @@ export function WelcomeScreen({ onStart, highScore }: { onStart: () => void; hig
   return (
     <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-end bg-[linear-gradient(to_top,#02030af2_0%,#02030ab3_45%,transparent_75%)] p-5 sm:justify-center sm:bg-[linear-gradient(to_right,#02030af2_0%,#02030a99_40%,transparent_65%)] sm:p-12">
       <div className="pointer-events-auto max-w-md">
-        <p className="text-[10px] uppercase tracking-[0.45em] text-slate-400">The AI Universe Sandbox</p>
+        <Link href="/" className="mb-4 inline-block text-[11px] uppercase tracking-[0.25em] text-slate-400 hover:text-white">← All modes</Link>
+        <p className="text-[10px] uppercase tracking-[0.45em] text-slate-400">Guardian vs CHAOS</p>
         <h1 className="mt-2 text-5xl font-extralight tracking-[0.3em] text-white sm:text-6xl">GODMODE</h1>
         <p className="mt-2 text-sm text-slate-400">Your imagination. Your universe. Your rules.</p>
 

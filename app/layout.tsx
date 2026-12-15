@@ -13,7 +13,8 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#05070F",
+  themeColor: "#02030a",
+  viewportFit: "cover", // iPhone safe areas (env(safe-area-inset-*))
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

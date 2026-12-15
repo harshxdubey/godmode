@@ -15,7 +15,10 @@ Persistent instructions for Claude Code in this repository. Read this first in e
 3. Preserve working features. Prefer the smallest targeted fix over rewrites.
 4. Never fabricate test results, screenshots or user feedback. Record only real, observed evidence in `PROGRESS.md`.
 5. Never expose secrets: keys live only in `.env.local` (git-ignored) and in Vercel env vars. Never use `NEXT_PUBLIC_` for secrets. Never log secrets or personal data.
-6. Do not spend money or deploy publicly without the owner's explicit approval.
+6. Do not spend money without the owner's explicit approval. **Auto-deploy (owner's standing instruction, 16 Dec 2026):**
+   every finished version that passes tests, typecheck, lint and build is committed and deployed to production
+   (https://godmode-livid.vercel.app) automatically, then verified live; report it in the ChatGPT brief. Never deploy
+   failing or half-finished work; roll back if the live check fails. Paid features/billing still need explicit approval.
 7. Explain manual steps in plain, beginner-friendly language. The owner is a beginner.
 8. Offline/practice play must always be visibly labelled and never counted as live AI.
 9. **ChatGPT brief — every time.** Whenever changes have been made (code, deploy, docs), the reply must START with a heading

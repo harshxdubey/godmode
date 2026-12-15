@@ -1,8 +1,8 @@
 // Destruction Sandbox ACTION REGISTRY — the single source of truth for every sandbox power.
-// Separate from the Guardian engine registry (engine/registry.ts); nothing here affects competitive play.
+// Used by both game modes: Free Destruction (no energy) and Conquest (energy, lives, levels).
 //
 // Every power is plain data: id, targeting, allowed intensity, duration limits, deterministic damage
-// rules, the visual effect it maps to, and a (future) competitive energy cost. The UI, the
+// rules, the visual effect it maps to, and its Conquest energy cost. The UI, the
 // simulation, the tests and the future AI agent all read from here. The AI may only produce
 // { power, target, intensity, duration } objects that are validated against this table — it can
 // never generate or run code.
@@ -63,8 +63,12 @@ export interface SandboxPowerDef {
   populationLoss: { land: number; ocean: number }; // fraction of current population (per event / per second)
   /** Visual crater / region radius in radians of arc at intensity 2 (scaled by intensityFactor for freeze). */
   craterRadius: number;
-  /** Future Planet Siege mode: energy cost to use this power competitively. Not used in the sandbox. */
-  siegeEnergyCost: number;
+  /**
+   * Conquest mode: cosmic energy cost at intensity 2 (scaled by intensityFactor, like damage).
+   * Sustained powers pay once for their default duration — except the hold-to-fire laser, whose
+   * cost is PER SECOND of firing. Free Destruction ignores energy.
+   */
+  energyCost: number;
 }
 
 /** Intensity 1/2/3 → damage multiplier. Shared by every power. */
@@ -108,7 +112,7 @@ export const SANDBOX_POWERS: Record<SandboxPowerId, SandboxPowerDef> = {
     integrityDamage: 4,
     populationLoss: { land: 0.02, ocean: 0.006 },
     craterRadius: 0.075,
-    siegeEnergyCost: 20,
+    energyCost: 20,
   },
   meteor_shower: {
     id: "meteor_shower",
@@ -127,7 +131,7 @@ export const SANDBOX_POWERS: Record<SandboxPowerId, SandboxPowerDef> = {
     integrityDamage: 1.2, // per meteor
     populationLoss: { land: 0.006, ocean: 0.0015 }, // per meteor
     craterRadius: 0.032,
-    siegeEnergyCost: 30,
+    energyCost: 30,
   },
   black_hole: {
     id: "black_hole",
@@ -146,7 +150,7 @@ export const SANDBOX_POWERS: Record<SandboxPowerId, SandboxPowerDef> = {
     integrityDamage: 1.2, // per second
     populationLoss: { land: 0.006, ocean: 0.006 }, // per second
     craterRadius: 0.05,
-    siegeEnergyCost: 45,
+    energyCost: 40,
   },
   laser: {
     id: "laser",
@@ -165,7 +169,7 @@ export const SANDBOX_POWERS: Record<SandboxPowerId, SandboxPowerDef> = {
     integrityDamage: 1.5, // per second
     populationLoss: { land: 0.008, ocean: 0.002 }, // per second
     craterRadius: 0.022,
-    siegeEnergyCost: 25,
+    energyCost: 4,
   },
   freeze: {
     id: "freeze",
@@ -184,7 +188,7 @@ export const SANDBOX_POWERS: Record<SandboxPowerId, SandboxPowerDef> = {
     integrityDamage: 1,
     populationLoss: { land: 0.006, ocean: 0.001 },
     craterRadius: 0.28,
-    siegeEnergyCost: 15,
+    energyCost: 8,
   },
   core_meltdown: {
     id: "core_meltdown",
@@ -203,7 +207,7 @@ export const SANDBOX_POWERS: Record<SandboxPowerId, SandboxPowerDef> = {
     integrityDamage: 1.6, // per second
     populationLoss: { land: 0.01, ocean: 0.01 }, // per second
     craterRadius: 0,
-    siegeEnergyCost: 50,
+    energyCost: 50,
   },
 };
 

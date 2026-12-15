@@ -9,10 +9,46 @@ Only real, observed evidence goes here. Nothing in this file is simulated.
 | 3A · Sandbox UI, targeting, persistent asteroid damage | ✅ Approved, committed (tag `phase-3a`); not deployed | 15 Dec 2026 |
 | 3B · All six powers, sound, destruction sequence, polish | ✅ Committed (tag `phase-3b`) and deployed on owner's request | 16 Dec 2026 |
 | 3C · Real-time persistent planetary destruction | ✅ Committed (tag `phase-3c`) and deployed (owner's auto-deploy rule); awaiting visual approval | 16 Dec 2026 |
-| 4 · Runtime AI + RAG (Gemini, free tier) | ⏳ Not started (waits for 3C approval) | — |
+| Direction change · Guardian removed, Free Destruction + Conquest L1 | ✅ Built, tested, committed locally; **not deployed** (owner approval needed) | 16 Dec 2026 |
+| Conquest L2–L3 + planetary defences | ⏳ Waits for owner's Level 1 playtest | — |
+| 4 · Runtime AI (Gemini) — defence choice, Power Forge | ⏳ Later (old CHAOS opponent plan cancelled) | — |
 | 5 · Deploy core | ⏳ Not started (needs approval) | — |
 | 6 · User testing | ⏳ Not started | — |
 | 7 · Stretch modes | ⏳ Not started | — |
+
+---
+
+## Direction change · Guardian removed, Conquest Level 1 — 16 Dec 2026
+
+**Checkpoint:** tag `pre-conquest` (= `guardian-archive`, commit 46aea48) before any change.
+
+**Removed (archived in Git, recoverable):** `/guardian` route, `components/game/*`, `components/ui/*`, Guardian engine
+(`engine/{damage,game,practiceOpponent,registry,scoring,types,validation}.ts`), `lib/storage.ts`, practice CHAOS,
+the "Defend" category, `tests/engine.test.ts` (26 Guardian-only tests). Kept `engine/rng.ts` (sandbox uses it).
+The two "isolation from Guardian" tests were replaced with "isolation from the Conquest campaign layer" tests.
+
+**Added:** `sandbox/conquest.ts` (rules), `lib/conquestProgress.ts` (records), `components/sandbox/ConquestPanels.tsx`,
+`app/conquest/page.tsx`, `SandboxApp` `mode` prop, energy costs in the toolbar, new home screen,
+`tests/conquest.test.ts` (14 tests). Registry field `siegeEnergyCost` → `energyCost` (values rebalanced).
+
+**Checks (real):** `npm test` 69/69 (4 files) · typecheck clean · lint clean · `npm run build` OK (routes `/`, `/conquest`, `/sandbox`).
+
+**Playtests in the browser (localhost, dev build; actions sent through the same validated path as taps):**
+| Run | Strategy | Result |
+|---|---|---|
+| 1 | 2 real mouse taps, then asteroids only (18 total) | Energy 0, Earth at 28 % → auto **fail**, life 3→2, failure panel |
+| 2 | Retry → mix: 3 showers, 4 asteroids, 2 meltdowns, black hole, 5 s laser | **Won** in 46 s, ⚡30 left, **1 star**, 1 908 pts |
+| 3 | Replay → freeze / meteor shower / freeze on the same spot (combos) | **Won** in 38 s, ⚡138 left, **3 stars**, 2 965 pts, "new personal best" |
+| 4–5 | Two-tap give up twice | lives 2→1→0 → **Campaign over** panel → new campaign restores 3 lives; level 1 stars kept (★★★ shown) |
+
+Also verified: retry restores integrity 100, energy 360 and clears the damage grid; laser drained exactly ⚡4/s
+(total spend matched 360→140); "Not enough energy" message; Level 2/3 buttons locked ("coming"); Free Destruction
+has no energy, no Conquest UI, AI tab still present.
+
+**Not verified / limitations:** no human playtest yet (the "fun" judgement needs the owner); not tested on a real
+phone this round; Levels 2–3 and planetary defences not built; no AI involved anywhere in Conquest; two actions in the
+same instant could both pass the affordability check (energy is clamped at 0, so no negative balance).
+Screenshots: `docs/conquest-screens/`.
 
 ---
 

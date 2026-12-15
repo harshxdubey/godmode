@@ -1,5 +1,53 @@
 # GODMODE — Implementation Plan
 
+> **Product direction change (16 Dec 2026, owner).** Guardian vs CHAOS is removed (archived in Git:
+> tag `guardian-archive` = `pre-conquest`). GODMODE is now ONE destruction game with two modes:
+> **Free Destruction** (`/sandbox`, unlimited) and **Conquest** (`/conquest`, 3-level campaign). The old Phase 4
+> (adaptive CHAOS opponent) is cancelled. Sections below the line marked *History* describe the earlier plan.
+
+## Current plan — Conquest
+
+Order agreed with the owner (stop after D for review):
+- **A. Remove Guardian safely** ✅ — routes, menus, threat cards, defensive-power UI, practice CHAOS, Guardian engine
+  and its 26 engine tests removed. Kept: `engine/rng.ts` (used by the sandbox). Guardian isolation tests replaced by
+  Conquest isolation tests.
+- **B. Home screen** ✅ — Conquest and Free Destruction over the live planet.
+- **C. Level 1** ✅ — energy, lives, scoring, stars, win/lose, local records, on the unchanged sandbox engine.
+- **D. Playtest Level 1** ✅ (scripted playtests through the real validated path, see PROGRESS) — **awaiting owner playtest.**
+- **E. Architecture for L2/L3** — next, only after approval.
+
+### Conquest rules (code: `sandbox/conquest.ts`, the single source of campaign numbers)
+- Same planet, powers, damage rules and permanent damage grid as Free Destruction. Conquest only adds a layer.
+- 3 campaign lives. Each attempt gets the level's energy budget (L1: ⚡360).
+- Energy cost per power at intensity 2 (scaled by intensity 0.6 / 1 / 1.5, like damage), from `sandbox/registry.ts`:
+  asteroid 20 · meteor shower 30 · black hole 40 · freeze 8 · core meltdown 50 · laser 4 per second of fire.
+- **Win:** planet destroyed (integrity 0) → score = 1000×level + 5×energy left + speed bonus + 250×stars.
+  Stars by energy left: ≥30 % = 3, ≥12 % = 2, otherwise 1.
+- **Lose:** planet alive, nothing in flight or burning, and not even the cheapest attack affordable (checked twice a
+  second, must hold 1.5 s). A two-tap "give up" also exists. A failed attempt costs a life; retry restores the planet
+  and its energy. 0 lives → campaign over (stars and records kept).
+- Records (unlocked level, best score, best stars) in browser storage — personal, not a verified leaderboard.
+- Level 1 balance intent: plain asteroid spam cannot win (18 asteroids → 72 %); sensible mixes win with 1–2 stars;
+  ice + heat combos (thermal shock, steam blast) are the route to 3 stars.
+
+### Levels 2–3 (designed, not built)
+| Level | Planet | How it must be attacked differently |
+|---|---|---|
+| 2 · The Last Defence | Mars-like | Visible shield panels block impacts on covered regions; weak points exposed; adaptive resistance raises the cost of a power the player repeats |
+| 3 · The Immortal World | Alien | Regenerating shields, orbiting defence satellites (destroy them first), meteor deflection countermeasure |
+
+### Planetary defences (replace CHAOS)
+- Bounded registry of legal defences (ids already listed per level in `CONQUEST_LEVELS[].defences`). Each defence:
+  visible 3D effect + a rule effect on gameplay numbers, readable telegraph before it activates, a counter.
+- Fairness limits enforced in code: never invincible, never erase structural damage, capped shields, never changes rules.
+- First implementation: clearly labelled deterministic test defences. Later, Gemini may *choose* among legal defences
+  (inputs: recent attacks, damage, shields, past responses, available abilities, player strategy, level). Not faked.
+- AI Power Forge (Gemini + RAG): retained for later; starts only after the campaign is approved.
+
+---
+
+## History (plan before the direction change)
+
 Derived from `GODMODE_Complete_Build_Blueprint.pdf` v1.0. Phases follow the blueprint (pp. 10–11).
 Each phase ends at a checkpoint; work stops there until the owner approves.
 

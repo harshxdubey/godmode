@@ -7,7 +7,7 @@ const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"]
 
 export const metadata: Metadata = {
   title: "GODMODE — The AI Universe Sandbox",
-  description: "Defend your planet from CHAOS, an adaptive AI opponent. Mesa AI Gaming Hackathon.",
+  description: "Real-time planetary destruction: Free Destruction and the Conquest campaign. Mesa AI Gaming Hackathon.",
 };
 
 export const viewport: Viewport = {

@@ -19,6 +19,7 @@ Persistent instructions for Claude Code in this repository. Read this first in e
    every finished version that passes tests, typecheck, lint and build is committed and deployed to production
    (https://godmode-livid.vercel.app) automatically, then verified live; report it in the ChatGPT brief. Never deploy
    failing or half-finished work; roll back if the live check fails. Paid features/billing still need explicit approval.
+   **Exception (16 Dec 2026):** the Conquest / Guardian-removal work is NOT deployed until the owner approves it.
 7. Explain manual steps in plain, beginner-friendly language. The owner is a beginner.
 8. Offline/practice play must always be visibly labelled and never counted as live AI.
 9. **ChatGPT brief — every time.** Whenever changes have been made (code, deploy, docs), the reply must START with a heading
@@ -26,11 +27,14 @@ Persistent instructions for Claude Code in this repository. Read this first in e
    what changed, actual test results, what's live vs local, limitations, next step. Keep it short. Also save it in `docs/`.
 
 ## Architecture principles
-- **Deterministic engine owns the truth.** `engine/` is pure TypeScript with no React, no randomness except the seeded RNG passed in state. AI (Phase 4) may only *propose* action IDs / threat IDs + severity; code validates and computes all health, damage, energy, lives and score.
-- **One registry.** All power costs/reductions, threat IDs and level rules live in `engine/registry.ts`. UI, tests, AI prompts and RAG must read from it — never duplicate numbers.
-- **Visuals never compute gameplay.** Effects render the `TurnResult` the engine produced.
+- **Two modes, one game (16 Dec 2026).** Guardian vs CHAOS was removed (Git tag `guardian-archive`). Free Destruction
+  (`/sandbox`) and Conquest (`/conquest`) both render `SandboxApp` (`mode` prop). Conquest rules live only in
+  `sandbox/conquest.ts` (pure reducer: energy, lives, win/lose, score, stars); power data and energy costs only in
+  `sandbox/registry.ts`. Every action goes through `validateAction()` → `tryRun()` → `runAction()`.
+- **Deterministic rules own the truth.** AI (later) may only *propose* validated action/defence ids; code computes damage,
+  energy, lives and score. Planetary defences must be visible in 3D and change gameplay numbers — never text-only.
 - Next.js 16 with `cacheComponents`: never call `Math.random()`, `Date.now()` or `crypto.randomUUID()` during render in client components. Generate seeds/IDs inside event handlers or effects.
-- `localStorage` access only inside effects / handlers (`lib/storage.ts`).
+- `localStorage` access only inside effects / handlers (`lib/conquestProgress.ts`).
 - **Sandbox damage (Phase 3C):** permanent damage lives ONLY in the canonical grid `sandbox/planetDamage.ts`
   (owned by `SandboxApp`, survives quality changes, cleared only by reset). Effects stamp it through
   `DamageField` (`addCrater/addTrench/addErosion/addFractures/addFreeze`). Live uniform lists are temporary heat
@@ -40,13 +44,13 @@ Persistent instructions for Claude Code in this repository. Read this first in e
 
 ## Layout
 ```
-app/                 routes (welcome + game on "/"), API routes later (app/api/*)
-components/game/     planet (placeholder now, R3F in Phase 2), HUD, threat panel, power cards
-components/ui/       screens: welcome, results, overlays
-engine/              types, registry, rng, damage, scoring, practice opponent, game reducer
-ai/                  (Phase 4) provider adapter, prompts, zod schemas, retrieval
-knowledge/           (Phase 4) sourced science + labelled fictional game-rule JSON
-lib/                 browser helpers (storage)
+app/                 routes: / (home), /sandbox (Free Destruction), /conquest (Conquest)
+components/home/     home screen
+components/sandbox/  SandboxApp (both modes), HUD, toolbar, Conquest panels, debug panel
+components/scene/    R3F planet, shaders, damage field, effects engine
+sandbox/             registry, actions, reducer, planetDamage, conquest rules
+engine/rng.ts        seeded RNG (the rest of the old Guardian engine is archived in Git)
+lib/                 browser helpers (graphics, audio, conquest progress)
 tests/               vitest suites
 ```
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gameReducer, initialState } from "../engine/game";
+import { initialConquest } from "../sandbox/conquest";
 import { SustainTracker, planMeteorShower, validateAction } from "../sandbox/actions";
 import { validateCommands } from "../sandbox/commands";
 import { arcDistance, targetFromLatLon, type SurfaceTarget } from "../sandbox/geo";
@@ -42,7 +42,7 @@ describe("action registry", () => {
       expect(p.intensity.min).toBeLessThanOrEqual(p.intensity.default);
       expect(p.intensity.default).toBeLessThanOrEqual(p.intensity.max);
       expect(p.delivery === "sustained").toBe(p.duration !== null);
-      expect(p.siegeEnergyCost).toBeGreaterThan(0);
+      expect(p.energyCost).toBeGreaterThan(0);
       expect(p.hint.length).toBeGreaterThan(5);
     }
   });
@@ -243,14 +243,14 @@ describe("destroyed planet", () => {
   });
 });
 
-describe("isolation from Guardian", () => {
-  it("every sandbox power leaves Guardian state untouched", () => {
-    const g0 = gameReducer(initialState(), { type: "START_RUN", seed: 5, runId: "iso" });
-    const snap = JSON.stringify(g0);
+describe("isolation from the Conquest campaign layer", () => {
+  // Replaces "isolation from Guardian" (Guardian removed). Powers change only the planet simulation.
+  it("every sandbox power leaves campaign state untouched", () => {
+    const c0 = initialConquest(1);
+    const snap = JSON.stringify(c0);
     apply(initialSandboxState(), impact("asteroid", 0), impact("meteor_shower", 1), impact("freeze", 2),
       sustained("laser", 1), sustained("black_hole", 1), sustained("core_meltdown", 1), { type: "RESET" });
-    expect(JSON.stringify(g0)).toBe(snap);
-    expect(g0.score ?? 0).toBe(0);
+    expect(JSON.stringify(c0)).toBe(snap);
   });
 });
 

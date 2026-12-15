@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gameReducer, initialState } from "../engine/game";
+import { conquestReducer, initialConquest } from "../sandbox/conquest";
 import { validateCommands, describePowersForModel } from "../sandbox/commands";
 import { arcDistance, dirToUv, isValidTarget, latLonToUv, targetFromLatLon, uvToDir, uvToLatLon, type SurfaceTarget } from "../sandbox/geo";
 import { SANDBOX_POWERS, START_POPULATION } from "../sandbox/registry";
@@ -95,16 +95,19 @@ describe("reset", () => {
   });
 });
 
-describe("isolation from Guardian mode", () => {
-  it("sandbox actions never touch Guardian state, and vice versa", () => {
-    const g0 = gameReducer(initialState(), { type: "START_RUN", seed: 3, runId: "x" });
-    const gSnapshot = JSON.stringify(g0);
+describe("isolation between the destruction simulation and the Conquest campaign layer", () => {
+  // Replaces the old "isolation from Guardian mode" test (Guardian was removed in the Conquest refactor).
+  it("sandbox actions never touch campaign state, and campaign actions never touch the planet", () => {
+    const c0 = conquestReducer(initialConquest(1), { type: "BEGIN", at: 0 });
+    const cSnapshot = JSON.stringify(c0);
     let s = initialSandboxState();
     for (let i = 0; i < 10; i++) s = sandboxReducer(s, hit(i));
-    expect(JSON.stringify(g0)).toBe(gSnapshot);
-    const g1 = gameReducer(g0, { type: "SUBMIT_ACTIONS", actions: ["pass"] });
-    expect(g1.health).toBeLessThan(100);
-    expect(s.integrity).toBe(60); // unaffected by guardian play
+    expect(JSON.stringify(c0)).toBe(cSnapshot);
+    const sSnapshot = JSON.stringify(s);
+    const c1 = conquestReducer(c0, { type: "SPEND", amount: 50 });
+    expect(c1.energy).toBe(c0.energy - 50);
+    expect(JSON.stringify(s)).toBe(sSnapshot);
+    expect(s.integrity).toBe(60);
   });
 });
 

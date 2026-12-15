@@ -18,6 +18,9 @@ Persistent instructions for Claude Code in this repository. Read this first in e
 6. Do not spend money or deploy publicly without the owner's explicit approval.
 7. Explain manual steps in plain, beginner-friendly language. The owner is a beginner.
 8. Offline/practice play must always be visibly labelled and never counted as live AI.
+9. **ChatGPT brief — every time.** Whenever changes have been made (code, deploy, docs), the reply must START with a heading
+   "ChatGPT brief" followed by a short, copy-paste-ready brief for the owner to give ChatGPT (the planner): phase/status,
+   what changed, actual test results, what's live vs local, limitations, next step. Keep it short. Also save it in `docs/`.
 
 ## Architecture principles
 - **Deterministic engine owns the truth.** `engine/` is pure TypeScript with no React, no randomness except the seeded RNG passed in state. AI (Phase 4) may only *propose* action IDs / threat IDs + severity; code validates and computes all health, damage, energy, lives and score.

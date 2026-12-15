@@ -7,7 +7,7 @@ Only real, observed evidence goes here. Nothing in this file is simulated.
 | 1 · Foundation | ✅ Approved (git tag `phase-1`) | 15 Dec 2026 |
 | 2 · Basic 3D scene | ✅ Built and tested with real textures; awaiting approval | 15 Dec 2026 |
 | 3A · Sandbox UI, targeting, persistent asteroid damage | ✅ Approved, committed (tag `phase-3a`); not deployed | 15 Dec 2026 |
-| 3B · All six powers, sound, destruction sequence, polish | ✅ Built and tested locally; not committed or deployed; awaiting approval | 15 Dec 2026 |
+| 3B · All six powers, sound, destruction sequence, polish | ✅ Committed (tag `phase-3b`) and deployed on owner's request | 16 Dec 2026 |
 | 4 · Runtime AI + RAG | ⏳ Not started (needs approved provider/model/key) | — |
 | 5 · Deploy core | ⏳ Not started (needs approval) | — |
 | 6 · User testing | ⏳ Not started | — |
@@ -123,7 +123,9 @@ The 25 new tests cover every power, invalid parameters, continuous damage at 30/
 - **Ice is a stylised shader approximation:** heavy overlap can look flat.
 - **Sound before the first tap:** a command fired before anyone has tapped the page has no sound (browser audio rule). Real players always tap first.
 - Land/ocean classification still uses the day-map colour.
-- **Not committed and not deployed:** the public link still shows Phase 2.
+- **Deployed 16 Dec 2026 on the owner's request** (commit `f059015`, tag `phase-3b`) to https://godmode-livid.vercel.app.
+  - Verified after deploying: `/`, `/sandbox`, `/guardian` and the textures all return 200.
+  - On the live `/sandbox`, a real click launched an asteroid: integrity fell to 96% and population to 7.94 B. No console errors.
 
 ---
 

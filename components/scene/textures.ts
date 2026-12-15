@@ -11,8 +11,9 @@ export const TEXTURE_FILES = {
   day: "/textures/2k_earth_daymap.jpg",
   night: "/textures/2k_earth_nightmap.jpg",
   clouds: "/textures/2k_earth_clouds.jpg",
-  specular: "/textures/2k_earth_specular_map.jpg", // optional (converted from .tif)
 } as const;
+// No specular map is shipped (the licensed set we use has it only as a .tif), so it is not
+// requested at all — this removes the old harmless 404. The shader derives an ocean mask instead.
 
 export interface EarthTextures {
   day: THREE.Texture;
@@ -94,12 +95,12 @@ export function useEarthTextures(anisotropy: number): EarthTextures | null {
     let cancelled = false;
     let loaded: EarthTextures | null = null;
     (async () => {
-      const [day, night, clouds, specular] = await Promise.all([
+      const [day, night, clouds] = await Promise.all([
         load(TEXTURE_FILES.day, true, anisotropy),
         load(TEXTURE_FILES.night, true, anisotropy),
         load(TEXTURE_FILES.clouds, false, anisotropy),
-        load(TEXTURE_FILES.specular, false, anisotropy),
       ]);
+      const specular = null;
       const missing: string[] = [];
       if (!day) missing.push("day");
       if (!night) missing.push("night");

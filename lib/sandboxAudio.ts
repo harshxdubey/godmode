@@ -1,0 +1,366 @@
+// Procedural sound for the Destruction Sandbox — 100% original, synthesised live with the Web Audio
+// API (oscillators + generated noise). No sound files, no third-party assets.
+//
+// Mobile rules: the AudioContext is created only inside a user gesture (unlock()). Loops (laser,
+// black hole, meltdown) are tracked and stopped by stopAll() on reset; pause suspends the context.
+
+import type { FxEvent } from "@/components/scene/effects/EffectsEngine";
+
+type Loop = { stop: () => void };
+
+export class SandboxAudio {
+  private ctx: AudioContext | null = null;
+  private master: GainNode | null = null;
+  private noise: AudioBuffer | null = null;
+  private loops = new Map<string, Loop>();
+  private ambience: Loop | null = null;
+  private volume = 0.7;
+  private muted = false;
+  private paused = false;
+
+  get ready() {
+    return !!this.ctx && this.ctx.state !== "closed";
+  }
+  get state() {
+    return this.ctx?.state ?? "not-started";
+  }
+  get activeLoops() {
+    return [...this.loops.keys()];
+  }
+
+  /** Call from a user gesture (pointerdown / click). Safe to call repeatedly. */
+  unlock() {
+    if (typeof window === "undefined") return;
+    if (!this.ctx) {
+      const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!Ctor) return;
+      this.ctx = new Ctor();
+      this.master = this.ctx.createGain();
+      this.master.connect(this.ctx.destination);
+      this.applyGain();
+      this.noise = this.makeNoise(2);
+      this.startAmbience();
+    }
+    if (this.ctx.state === "suspended" && !this.paused) void this.ctx.resume();
+  }
+
+  setVolume(v: number, muted: boolean) {
+    this.volume = v;
+    this.muted = muted;
+    this.applyGain();
+  }
+
+  setPaused(p: boolean) {
+    this.paused = p;
+    if (!this.ctx) return;
+    if (p) void this.ctx.suspend();
+    else void this.ctx.resume();
+  }
+
+  /** Stop every effect loop (reset). Ambience keeps playing. */
+  stopAll() {
+    for (const l of this.loops.values()) l.stop();
+    this.loops.clear();
+  }
+
+  dispose() {
+    this.stopAll();
+    this.ambience?.stop();
+    void this.ctx?.close();
+    this.ctx = null;
+  }
+
+  ui(kind: "select" | "deny" | "toggle") {
+    const c = this.ctx;
+    if (!c || !this.master) return;
+    const t = c.currentTime;
+    if (kind === "deny") this.tone("square", 200, 150, t, 0.12, 0.05);
+    else if (kind === "toggle") this.tone("sine", 520, 520, t, 0.06, 0.06);
+    else {
+      this.tone("sine", 660, 990, t, 0.07, 0.07);
+      this.tone("triangle", 1320, 1320, t + 0.03, 0.06, 0.03);
+    }
+  }
+
+  cue(e: FxEvent) {
+    const c = this.ctx;
+    if (!c || !this.master) return;
+    const t = c.currentTime;
+    switch (e) {
+      case "launch":
+        this.noiseSweep(t, 1.25, 250, 1600, 0.22, "bandpass", 1.2);
+        break;
+      case "impact":
+        this.boom(t, 1, 1.4);
+        break;
+      case "impact_small":
+        this.boom(t, 0.35, 0.7, 1.8);
+        break;
+      case "steam":
+        this.noiseSweep(t, 1.1, 2600, 4000, 0.12, "highpass", 0.6);
+        break;
+      case "laser_start":
+        this.startLoop("laser", () => this.laserLoop());
+        break;
+      case "laser_stop":
+        this.stopLoop("laser");
+        break;
+      case "laser_overheat":
+        this.stopLoop("laser");
+        this.tone("sawtooth", 900, 160, t, 0.5, 0.06);
+        break;
+      case "freeze":
+        for (let i = 0; i < 6; i++) this.tone("sine", 1800 + Math.random() * 1600, 1700 + Math.random() * 1400, t + i * 0.07, 0.5, 0.035);
+        this.noiseSweep(t, 1.6, 5000, 2500, 0.08, "highpass", 0.4);
+        break;
+      case "blackhole_start":
+        this.startLoop("blackhole", () => this.blackHoleLoop());
+        break;
+      case "blackhole_end":
+        this.stopLoop("blackhole");
+        this.noiseSweep(t, 0.6, 1800, 120, 0.25, "lowpass", 1);
+        break;
+      case "meltdown_start":
+        this.startLoop("meltdown", () => this.meltdownLoop());
+        break;
+      case "meltdown_end":
+        this.stopLoop("meltdown");
+        break;
+      case "destruction_start":
+        this.stopAll();
+        this.tone("sawtooth", 28, 90, t, 2.6, 0.16, 400);
+        this.noiseSweep(t, 2.6, 80, 900, 0.3, "lowpass", 0.8, true);
+        break;
+      case "destruction_climax":
+        this.boom(t, 2.2, 3.5);
+        this.boom(t + 0.12, 1.4, 4.5, 0.6);
+        break;
+    }
+  }
+
+  // ---------------- building blocks ----------------
+
+  private applyGain() {
+    if (!this.master || !this.ctx) return;
+    this.master.gain.setTargetAtTime(this.muted ? 0 : this.volume * 0.9, this.ctx.currentTime, 0.05);
+  }
+
+  private makeNoise(seconds: number) {
+    const c = this.ctx!;
+    const buf = c.createBuffer(1, Math.floor(c.sampleRate * seconds), c.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    return buf;
+  }
+
+  private noiseSource(loop = false) {
+    const s = this.ctx!.createBufferSource();
+    s.buffer = this.noise;
+    s.loop = loop;
+    return s;
+  }
+
+  private env(g: GainNode, t: number, peak: number, attack: number, dur: number) {
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  }
+
+  private tone(type: OscillatorType, f0: number, f1: number, t: number, dur: number, peak: number, lowpass?: number) {
+    const c = this.ctx!;
+    const o = c.createOscillator();
+    o.type = type;
+    o.frequency.setValueAtTime(f0, t);
+    o.frequency.exponentialRampToValueAtTime(Math.max(1, f1), t + dur);
+    const g = c.createGain();
+    this.env(g, t, peak, Math.min(0.02, dur * 0.2), dur);
+    let node: AudioNode = o;
+    if (lowpass) {
+      const f = c.createBiquadFilter();
+      f.type = "lowpass";
+      f.frequency.value = lowpass;
+      o.connect(f);
+      node = f;
+    }
+    node.connect(g).connect(this.master!);
+    o.start(t);
+    o.stop(t + dur + 0.05);
+  }
+
+  private noiseSweep(t: number, dur: number, f0: number, f1: number, peak: number, type: BiquadFilterType, q: number, swell = false) {
+    const c = this.ctx!;
+    const s = this.noiseSource(true);
+    const f = c.createBiquadFilter();
+    f.type = type;
+    f.Q.value = q;
+    f.frequency.setValueAtTime(f0, t);
+    f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    const g = c.createGain();
+    if (swell) {
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(peak, t + dur);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.1);
+    } else this.env(g, t, peak, dur * 0.35, dur);
+    s.connect(f).connect(g).connect(this.master!);
+    s.start(t);
+    s.stop(t + dur + 0.2);
+  }
+
+  /** Explosion: pitch-dropping sub thump + rumbling filtered noise. */
+  private boom(t: number, size: number, dur: number, pitch = 1) {
+    this.tone("sine", 110 * pitch, 32 * pitch, t, Math.min(dur, 0.9 * size + 0.3), 0.55 * Math.min(1, size));
+    this.noiseSweep(t, dur, 1400 * pitch, 90, 0.5 * Math.min(1.2, size), "lowpass", 0.7);
+  }
+
+  private startLoop(name: string, make: () => Loop) {
+    this.stopLoop(name);
+    this.loops.set(name, make());
+  }
+
+  private stopLoop(name: string) {
+    this.loops.get(name)?.stop();
+    this.loops.delete(name);
+  }
+
+  /** Generic sustained voice: sources → filter → gain, with fade in/out. */
+  private voice(build: (out: AudioNode) => AudioScheduledSourceNode[], level: number, fadeIn = 0.08): Loop {
+    const c = this.ctx!;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, c.currentTime);
+    g.gain.exponentialRampToValueAtTime(level, c.currentTime + fadeIn);
+    g.connect(this.master!);
+    const sources = build(g);
+    sources.forEach((s) => s.start());
+    return {
+      stop: () => {
+        const now = c.currentTime;
+        g.gain.cancelScheduledValues(now);
+        g.gain.setTargetAtTime(0.0001, now, 0.06);
+        sources.forEach((s) => {
+          try {
+            s.stop(now + 0.4);
+          } catch {
+            /* already stopped */
+          }
+        });
+      },
+    };
+  }
+
+  private laserLoop(): Loop {
+    const c = this.ctx!;
+    return this.voice((out) => {
+      const f = c.createBiquadFilter();
+      f.type = "bandpass";
+      f.frequency.value = 1400;
+      f.Q.value = 1.5;
+      const trem = c.createGain();
+      trem.gain.value = 0.7;
+      f.connect(trem).connect(out);
+      const a = c.createOscillator();
+      a.type = "sawtooth";
+      a.frequency.value = 220;
+      const b = c.createOscillator();
+      b.type = "square";
+      b.frequency.value = 331;
+      const lfo = c.createOscillator();
+      lfo.frequency.value = 28;
+      const lfoGain = c.createGain();
+      lfoGain.gain.value = 0.3;
+      lfo.connect(lfoGain).connect(trem.gain);
+      const hum = c.createOscillator();
+      hum.type = "sine";
+      hum.frequency.value = 880;
+      a.connect(f);
+      b.connect(f);
+      hum.connect(f);
+      return [a, b, lfo, hum];
+    }, 0.12);
+  }
+
+  private blackHoleLoop(): Loop {
+    const c = this.ctx!;
+    return this.voice((out) => {
+      const a = c.createOscillator();
+      a.frequency.value = 38;
+      const b = c.createOscillator();
+      b.frequency.value = 41.5; // slow beating
+      const n = this.noiseSource(true);
+      const f = c.createBiquadFilter();
+      f.type = "lowpass";
+      f.frequency.value = 260;
+      const lfo = c.createOscillator();
+      lfo.frequency.value = 0.35;
+      const lg = c.createGain();
+      lg.gain.value = 180;
+      lfo.connect(lg).connect(f.frequency);
+      const ng = c.createGain();
+      ng.gain.value = 0.6;
+      n.connect(f).connect(ng).connect(out);
+      a.connect(out);
+      b.connect(out);
+      return [a, b, n, lfo];
+    }, 0.35, 0.8);
+  }
+
+  private meltdownLoop(): Loop {
+    const c = this.ctx!;
+    return this.voice((out) => {
+      const n = this.noiseSource(true);
+      const f = c.createBiquadFilter();
+      f.type = "lowpass";
+      f.frequency.value = 340;
+      n.connect(f).connect(out);
+      const crackle = this.noiseSource(true);
+      const hp = c.createBiquadFilter();
+      hp.type = "bandpass";
+      hp.frequency.value = 2400;
+      hp.Q.value = 3;
+      const cg = c.createGain();
+      cg.gain.value = 0;
+      const lfo = c.createOscillator();
+      lfo.type = "square";
+      lfo.frequency.value = 7.3;
+      const lg = c.createGain();
+      lg.gain.value = 0.35;
+      lfo.connect(lg).connect(cg.gain);
+      crackle.connect(hp).connect(cg).connect(out);
+      const growl = c.createOscillator();
+      growl.type = "sawtooth";
+      growl.frequency.value = 46;
+      const gg = c.createGain();
+      gg.gain.value = 0.15;
+      growl.connect(gg).connect(out);
+      return [n, crackle, lfo, growl];
+    }, 0.4, 1.2);
+  }
+
+  /** Quiet deep-space bed: two detuned low tones and breathing filtered noise. */
+  private startAmbience() {
+    const c = this.ctx!;
+    this.ambience = this.voice((out) => {
+      const a = c.createOscillator();
+      a.frequency.value = 55;
+      const b = c.createOscillator();
+      b.frequency.value = 82.7;
+      const ag = c.createGain();
+      ag.gain.value = 0.35;
+      a.connect(ag).connect(out);
+      b.connect(ag);
+      const n = this.noiseSource(true);
+      const f = c.createBiquadFilter();
+      f.type = "bandpass";
+      f.frequency.value = 500;
+      f.Q.value = 0.8;
+      const lfo = c.createOscillator();
+      lfo.frequency.value = 0.07;
+      const lg = c.createGain();
+      lg.gain.value = 260;
+      lfo.connect(lg).connect(f.frequency);
+      const ng = c.createGain();
+      ng.gain.value = 0.25;
+      n.connect(f).connect(ng).connect(out);
+      return [a, b, n, lfo];
+    }, 0.05, 3);
+  }
+}

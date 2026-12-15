@@ -2,18 +2,29 @@
 
 // Destruction Sandbox: full-screen planet + floating HUD + bottom power toolbar.
 // React state holds only the deterministic simulation stats and UI choices. All per-frame
-// animation lives in the effects engine; React hears about an impact once, when it lands.
+// animation lives in the effects engine; React hears about an impact once, when it lands, and about
+// sustained powers in fixed quanta of simulation time (≤ 4 updates per second per effect).
+//
+// Every power goes through ONE path: validateAction() → runAction(). The future AI agent will call
+// the same runAction() with validated commands — it can never run anything that is not in the registry.
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import type { SurfaceHit } from "@/components/scene/Earth";
+import type { AimHandler, SurfaceHit } from "@/components/scene/Earth";
+import type { FxEvent } from "@/components/scene/effects/EffectsEngine";
 import type { SandboxSceneApi } from "@/components/scene/effects/SandboxEffects";
 import { setQuality, useQuality } from "@/lib/graphics";
-import { SANDBOX_POWERS, type PowerCategory, type SandboxPowerId } from "@/sandbox/registry";
-import { formatPopulation, initialSandboxState, sandboxReducer, validateLaunch } from "@/sandbox/state";
+import { SandboxAudio } from "@/lib/sandboxAudio";
+import { updateSettings, useSandboxSettings } from "@/lib/sandboxSettings";
+import { planMeteorShower, validateAction, type PowerAction } from "@/sandbox/actions";
+import { dirToUv, type Vec3 } from "@/sandbox/geo";
+import { SANDBOX_POWERS, freezeRadius, type PowerCategory, type SandboxPowerId } from "@/sandbox/registry";
+import { formatPopulation, initialSandboxState, sandboxReducer } from "@/sandbox/state";
 import { AiCommandPanel } from "./AiCommandPanel";
+import { PowerIcon } from "./PowerIcon";
 import { PowerToolbar } from "./PowerToolbar";
+import { SettingsPanel } from "./SettingsPanel";
 
 const SandboxStage = dynamic(() => import("./SandboxStage"), {
   ssr: false,
@@ -25,6 +36,7 @@ const SandboxStage = dynamic(() => import("./SandboxStage"), {
 });
 
 const SPEEDS = [0.5, 1, 2] as const;
+const DESTROYED_OVERLAY_DELAY_MS = 4200;
 
 const hudBtn =
   "pointer-events-auto flex h-10 min-w-10 items-center justify-center rounded-full border border-white/15 bg-black/45 px-3 text-sm text-slate-200 backdrop-blur-sm transition hover:border-white/40 active:scale-95";
@@ -33,65 +45,233 @@ function newId() {
   return typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
 }
 
+const DEFAULT_INTENSITY = Object.fromEntries(
+  Object.values(SANDBOX_POWERS).map((p) => [p.id, p.intensity.default]),
+) as Record<SandboxPowerId, number>;
+
 export function SandboxApp() {
   const [sim, dispatch] = useReducer(sandboxReducer, undefined, initialSandboxState);
   const [selected, setSelected] = useState<SandboxPowerId>("asteroid");
+  const [intensity, setIntensity] = useState(DEFAULT_INTENSITY);
   const [openCategory, setOpenCategory] = useState<PowerCategory | null>("cosmic");
+  const [aimMode, setAimMode] = useState<"attack" | "rotate">("attack");
   const [paused, setPaused] = useState(false);
   const [speedIdx, setSpeedIdx] = useState(1);
   const [recenterToken, setRecenterToken] = useState(0);
   const [planetMenu, setPlanetMenu] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [toast, setToast] = useState<{ msg: string; n: number } | null>(null);
+  const [seenImpacts, setSeenImpacts] = useState(0);
+  const [showDestroyed, setShowDestroyed] = useState(false);
+  const [firing, setFiring] = useState(false);
   const quality = useQuality();
+  const settings = useSandboxSettings();
+  const [audio] = useState(() => new SandboxAudio());
   const apiRef = useRef<SandboxSceneApi | null>(null);
-  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const destroyTriggered = useRef(false);
+  // latest values for stable callbacks (updated after render, read only in handlers)
+  const live = useRef({ selected, intensity, destroyed: false });
 
+  const def = SANDBOX_POWERS[selected];
+  const holdPower = def.interaction === "hold";
   const timeScale = paused ? 0 : SPEEDS[speedIdx];
 
-  const say = useCallback((msg: string) => {
-    setToast(msg);
-    if (toastTimer.current) clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(null), 2600);
-  }, []);
+  useEffect(() => {
+    live.current = { selected, intensity, destroyed: sim.destroyed };
+  }, [selected, intensity, sim.destroyed]);
+
+  const say = useCallback((msg: string) => setToast((t) => ({ msg, n: (t?.n ?? 0) + 1 })), []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 2600);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  // Interaction bonuses (thermal shock / steam blast) come from the deterministic reducer.
+  if (sim.impacts !== seenImpacts) {
+    setSeenImpacts(sim.impacts);
+    if (sim.lastBonus) setToast((t) => ({ msg: sim.lastBonus!, n: (t?.n ?? 0) + 1 }));
+  }
 
   const onReady = useCallback((api: SandboxSceneApi | null) => {
     apiRef.current = api;
   }, []);
 
-  const onSurfaceTap = useCallback(
-    (hit: SurfaceHit) => {
+  const onFx = useCallback((e: FxEvent) => audio.cue(e), [audio]);
+
+  // ---------- the single execution path for every power ----------
+  const sustain = useCallback(
+    (id: string, power: SandboxPowerId, level: number) => (seconds: number, dir: Vec3) => {
       const api = apiRef.current;
       if (!api) return;
-      const target = { dir: hit.dir, uv: hit.uv };
-      const check = validateLaunch(selected, target);
-      if (!check.ok) return say(check.error);
-      const id = newId();
-      const surface = api.classifySurface(hit.uv);
-      const def = SANDBOX_POWERS[selected];
-      const ok = api.launchAsteroid(id, hit.dir, def.craterRadius, () =>
-        dispatch({ type: "IMPACT", id, power: selected, target, surface, at: api.stats().simTime }),
-      );
-      if (!ok) say("Too many asteroids in flight — wait a moment.");
+      const uv = dirToUv(dir);
+      dispatch({
+        type: "SUSTAINED", id, power, seconds, intensity: level,
+        target: { dir, uv }, surface: api.classifySurface(uv), at: api.stats().simTime,
+      });
     },
-    [selected, say],
+    [],
   );
 
+  const runAction = useCallback(
+    (a: PowerAction): string | null => {
+      const api = apiRef.current;
+      if (!api) return "The planet is still loading.";
+      const id = newId();
+      const p = SANDBOX_POWERS[a.power];
+      const { dir, uv } = a.target;
+      const at = () => api.stats().simTime;
+      switch (a.power) {
+        case "asteroid": {
+          const surface = api.classifySurface(uv);
+          const ok = api.launchAsteroid(id, dir, p.craterRadius * (0.7 + 0.15 * a.intensity), () =>
+            dispatch({ type: "IMPACT", id, power: "asteroid", target: a.target, surface, at: at(), intensity: a.intensity }),
+          );
+          return ok ? null : "Too many asteroids in flight — wait a moment.";
+        }
+        case "meteor_shower": {
+          const plan = planMeteorShower(a.target, a.intensity, Math.floor(Math.random() * 2 ** 31));
+          api.launchShower(id, plan, p.craterRadius, (i) => {
+            const m = plan[i];
+            dispatch({
+              type: "IMPACT", id: `${id}-${i}`, power: "meteor_shower", target: m.target,
+              surface: api.classifySurface(m.target.uv), at: at(), intensity: a.intensity,
+            });
+          });
+          return null;
+        }
+        case "freeze": {
+          api.freeze(dir, freezeRadius(a.intensity));
+          dispatch({ type: "IMPACT", id, power: "freeze", target: a.target, surface: api.classifySurface(uv), at: at(), intensity: a.intensity });
+          return null;
+        }
+        case "black_hole":
+          return api.startBlackHole({ id, dir, intensity: a.intensity, duration: a.duration!, onSustain: sustain(id, "black_hole", a.intensity) })
+            ? null
+            : "A black hole is already active.";
+        case "core_meltdown":
+          return api.startMeltdown({ id, dir, intensity: a.intensity, duration: a.duration!, onSustain: sustain(id, "core_meltdown", a.intensity) })
+            ? null
+            : "A meltdown is already in progress.";
+        case "laser": {
+          // Command form (future AI): fire at a fixed point for the given duration.
+          const ok = api.laserStart({ id, dir, intensity: a.intensity, maxSeconds: a.duration!, onSustain: sustain(id, "laser", a.intensity) });
+          return ok ? null : "The laser cannot fire right now.";
+        }
+      }
+    },
+    [sustain],
+  );
+
+  const onSurfaceTap = useCallback(
+    (hit: SurfaceHit) => {
+      audio.unlock();
+      const { selected: power, intensity: lv, destroyed } = live.current;
+      if (SANDBOX_POWERS[power].interaction === "hold") return say("Switch to ⌖ Attack mode, then hold and drag to fire.");
+      const check = validateAction({ power, target: { dir: hit.dir, uv: hit.uv }, intensity: lv[power] }, { destroyed });
+      if (!check.ok) {
+        audio.ui("deny");
+        return say(check.error);
+      }
+      const err = runAction(check.action);
+      if (err) say(err);
+    },
+    [audio, runAction, say],
+  );
+
+  // Laser: hold-and-drag in attack mode. Stable identity so re-renders never interrupt a held beam.
+  const onAim: AimHandler = useCallback(
+    (phase, hit) => {
+      const api = apiRef.current;
+      if (!api) return;
+      if (phase === "end") {
+        api.laserStop();
+        setFiring(false);
+        return;
+      }
+      if (phase === "move") return api.laserAim(hit ? hit.dir : null);
+      audio.unlock();
+      const { intensity: lv, destroyed } = live.current;
+      if (!hit) return;
+      const check = validateAction({ power: "laser", target: { dir: hit.dir, uv: hit.uv }, intensity: lv.laser }, { destroyed });
+      if (!check.ok) return say(check.error);
+      const id = newId();
+      const ok = api.laserStart({
+        id, dir: hit.dir, intensity: check.action.intensity,
+        maxSeconds: SANDBOX_POWERS.laser.duration!.max,
+        onSustain: sustain(id, "laser", check.action.intensity),
+        onEnd: (reason) => {
+          setFiring(false);
+          if (reason === "overheat") say("Laser overheated — release and hold again.");
+        },
+      });
+      if (ok) setFiring(true);
+    },
+    [audio, say, sustain],
+  );
+
+  const aimEnabled = holdPower && aimMode === "attack" && !paused && !sim.destroyed;
+
+  // ---------- side effects that keep visuals/audio in sync with state ----------
+  useEffect(() => {
+    apiRef.current?.setIntegrity(sim.integrity);
+  }, [sim.integrity]);
+
+  useEffect(() => {
+    if (!sim.destroyed || destroyTriggered.current) return;
+    destroyTriggered.current = true; // the sequence plays exactly once per planet
+    apiRef.current?.destroy();
+    const t = setTimeout(() => setShowDestroyed(true), DESTROYED_OVERLAY_DELAY_MS);
+    return () => clearTimeout(t);
+  }, [sim.destroyed]);
+
+  useEffect(() => {
+    audio.setVolume(settings.volume, settings.muted);
+  }, [audio, settings.volume, settings.muted]);
+
+  useEffect(() => {
+    apiRef.current?.setFxSettings({ shake: settings.shake, flash: settings.flash });
+  });
+
+  useEffect(() => {
+    audio.setPaused(paused);
+    if (paused) apiRef.current?.laserStop(); // the laser never keeps firing through a pause
+  }, [audio, paused]);
+
+  useEffect(() => () => audio.dispose(), [audio]);
+
+  // ---------- UI actions ----------
   const reset = () => {
     apiRef.current?.reset();
+    audio.stopAll();
     dispatch({ type: "RESET" });
+    destroyTriggered.current = false;
+    setShowDestroyed(false);
+    setFiring(false);
     say("Planet restored.");
   };
 
   const selectPower = (id: SandboxPowerId) => {
+    audio.unlock();
     const p = SANDBOX_POWERS[id];
-    if (!p.implemented) return say(`${p.name} arrives in Phase ${p.phase}.`);
+    if (!p.implemented) {
+      audio.ui("deny");
+      return say(`${p.name} is not available yet.`);
+    }
+    audio.ui("select");
+    apiRef.current?.laserStop();
     setSelected(id);
+    if (p.interaction === "hold") setAimMode("attack");
   };
 
   const toggleQuality = () => {
     // The 3D stage is rebuilt for a new quality level, so visuals and stats reset together.
     apiRef.current = null;
+    audio.stopAll();
     dispatch({ type: "RESET" });
+    destroyTriggered.current = false;
+    setShowDestroyed(false);
     setQuality(quality === "high" ? "low" : "high");
     say("Graphics changed — planet restored.");
   };
@@ -102,13 +282,25 @@ export function SandboxApp() {
     (window as unknown as Record<string, unknown>).__godmodeSandbox = {
       sim: () => sim,
       scene: () => apiRef.current?.stats() ?? null,
+      audio: () => ({ state: audio.state, loops: audio.activeLoops }),
+      /** Same validated path the future AI will use. */
+      act: (input: unknown) => {
+        const c = validateAction(input, { destroyed: sim.destroyed });
+        return c.ok ? (runAction(c.action) ?? "ok") : c.error;
+      },
     };
-  }, [sim]);
+  }, [sim, audio, runAction]);
 
   const integrityColor = sim.integrity > 60 ? "#4ade80" : sim.integrity > 25 ? "#fbbf24" : "#f87171";
+  const level = intensity[selected];
+  const instruction = holdPower
+    ? aimMode === "attack"
+      ? "Hold and drag on Earth to fire · two fingers to zoom"
+      : "Rotate mode: drag to turn the planet · switch to ⌖ to fire"
+    : `${def.hint} · drag to rotate · pinch to zoom`;
 
   return (
-    <main className="fixed inset-0 overflow-hidden bg-[#02030a] text-slate-100">
+    <main className="fixed inset-0 overflow-hidden bg-[#02030a] text-slate-100" onPointerDownCapture={() => audio.unlock()}>
       {/* The 3D canvas is the gameplay surface; the HUD floats above it. */}
       <div className="absolute inset-0">
         <SandboxStage
@@ -118,6 +310,9 @@ export function SandboxApp() {
           recenterToken={recenterToken}
           onSurfaceTap={onSurfaceTap}
           onReady={onReady}
+          onAim={aimEnabled ? onAim : null}
+          onFx={onFx}
+          bloom={settings.bloom}
         />
       </div>
 
@@ -137,7 +332,10 @@ export function SandboxApp() {
           <div className="relative flex items-center gap-1.5">
             <button type="button" className={hudBtn} onClick={() => setPlanetMenu((m) => !m)} aria-expanded={planetMenu} aria-label="Choose planet">
               <span className="mr-1 inline-block h-3 w-3 rounded-full bg-[radial-gradient(circle_at_35%_35%,#7cc4ff,#1d4e89_60%,#0b1a2e)]" />
-              <span className="text-xs">Earth</span>
+              <span className="hidden text-xs sm:inline">Earth</span>
+            </button>
+            <button type="button" className={hudBtn} onClick={() => setSettingsOpen((o) => !o)} aria-expanded={settingsOpen} aria-label="Sound and effects settings">
+              {settings.muted ? "🔇" : "⚙"}
             </button>
             <button type="button" className={hudBtn} onClick={reset} aria-label="Reset planet">↺</button>
             {planetMenu && (
@@ -148,6 +346,7 @@ export function SandboxApp() {
                 <p className="px-2 pt-2 text-[11px] text-slate-400">More planets are planned for a later phase.</p>
               </div>
             )}
+            {settingsOpen && <SettingsPanel settings={settings} quality={quality} onChange={updateSettings} onClose={() => setSettingsOpen(false)} />}
           </div>
         </div>
 
@@ -156,9 +355,9 @@ export function SandboxApp() {
           <div className="w-32">
             <div className="flex justify-between">
               <span>Integrity</span>
-              <span className="font-mono tracking-normal text-slate-100">{sim.integrity.toFixed(0)}%</span>
+              <span className="font-mono tracking-normal text-slate-100">{Math.ceil(sim.integrity)}%</span>
             </div>
-            <div className="mt-1 h-[3px] bg-white/10" role="progressbar" aria-label="Planet integrity" aria-valuenow={sim.integrity} aria-valuemin={0} aria-valuemax={100}>
+            <div className="mt-1 h-[3px] bg-white/10" role="progressbar" aria-label="Planet integrity" aria-valuenow={Math.round(sim.integrity * 10) / 10} aria-valuemin={0} aria-valuemax={100}>
               <div className="h-full transition-all duration-500" style={{ width: `${sim.integrity}%`, background: integrityColor }} />
             </div>
           </div>
@@ -167,26 +366,82 @@ export function SandboxApp() {
             <div className="font-mono text-[12px] tracking-normal text-slate-100" aria-label="Simulated population">{formatPopulation(sim.population)}</div>
           </div>
         </div>
-        {sim.destroyed && (
-          <p className="mt-2 text-center text-xs uppercase tracking-[0.3em] text-rose-400">Planet integrity lost</p>
-        )}
         {paused && <p className="mt-2 text-center text-[10px] uppercase tracking-[0.3em] text-slate-400">Paused</p>}
       </div>
 
-      {/* ---------- bottom toolbar ---------- */}
+      {/* ---------- destroyed state ---------- */}
+      {showDestroyed && (
+        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center p-6">
+          <div className="pointer-events-auto rounded-2xl border border-rose-400/30 bg-black/60 px-6 py-5 text-center backdrop-blur-md">
+            <p className="text-[10px] uppercase tracking-[0.35em] text-rose-300">Planet destroyed</p>
+            <p className="mt-2 text-sm text-slate-300">Civilization 0 · {sim.impacts} impacts · {Math.round(sim.sustainedSeconds)} s of sustained fire</p>
+            <button type="button" onClick={reset} className="mt-4 min-h-11 rounded-full border border-[#20BFFF] bg-[#20BFFF]/15 px-5 text-sm text-white transition hover:bg-[#20BFFF]/30">
+              ↺ Restore planet &amp; destroy again
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ---------- bottom: selected power + toolbar ---------- */}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 px-3 pb-[max(10px,env(safe-area-inset-bottom))] sm:px-5">
         <div className="mx-auto max-w-3xl">
-          <p className="mb-2 min-h-[1.25rem] text-center text-[11px] text-slate-300/90" aria-live="polite">
-            {toast ?? (
-              <span className="text-slate-500">
-                Tap Earth to strike with <span className="text-slate-300">{SANDBOX_POWERS[selected].name}</span> · drag to rotate · pinch to zoom
-              </span>
-            )}
+          <p className="mb-1.5 min-h-[1.25rem] text-center text-[11px] text-slate-300/90" aria-live="polite">
+            {toast ? toast.msg : <span className="text-slate-500">{instruction}</span>}
           </p>
+
+          {openCategory !== "ai" && (
+            <div className="pointer-events-auto mb-2 flex items-center justify-center gap-2">
+              <div className={`flex items-center gap-2 rounded-full border bg-black/55 py-1 pl-1.5 pr-3 backdrop-blur-sm transition ${firing ? "border-[#ff2d6a] shadow-[0_0_16px_#ff2d6a66]" : "border-white/15"}`}>
+                <PowerIcon id={selected} className="h-6 w-6" />
+                <span className="text-xs text-slate-100">{def.name}</span>
+                <span className="ml-1 flex items-center gap-1" role="group" aria-label="Intensity">
+                  {[1, 2, 3].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => {
+                        audio.ui("toggle");
+                        setIntensity((cur) => ({ ...cur, [selected]: n }));
+                      }}
+                      aria-label={`Intensity ${n}`}
+                      aria-pressed={level === n}
+                      className="flex h-9 w-7 items-end justify-center pb-1"
+                    >
+                      <span className={`block w-1.5 rounded-sm transition-all ${n <= level ? "bg-[#20BFFF]" : "bg-white/20"}`} style={{ height: 6 + n * 4 }} />
+                    </button>
+                  ))}
+                </span>
+              </div>
+              {holdPower && (
+                <div className="flex rounded-full border border-white/15 bg-black/55 p-0.5 text-[11px] backdrop-blur-sm" role="group" aria-label="Interaction mode">
+                  {(["attack", "rotate"] as const).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => {
+                        audio.ui("toggle");
+                        apiRef.current?.laserStop();
+                        setAimMode(m);
+                      }}
+                      aria-pressed={aimMode === m}
+                      className={`min-h-8 rounded-full px-3 transition ${aimMode === m ? (m === "attack" ? "bg-[#ff2d6a]/25 text-white" : "bg-white/15 text-white") : "text-slate-400"}`}
+                    >
+                      {m === "attack" ? "⌖ Attack" : "⟲ Rotate"}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           {openCategory === "ai" && <AiCommandPanel onClose={() => setOpenCategory(null)} />}
           <PowerToolbar
             openCategory={openCategory}
-            onToggleCategory={(c) => setOpenCategory((cur) => (cur === c ? null : c))}
+            onToggleCategory={(c) => {
+              audio.unlock();
+              audio.ui("toggle");
+              setOpenCategory((cur) => (cur === c ? null : c));
+            }}
             selected={selected}
             onSelect={selectPower}
           />

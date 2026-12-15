@@ -1,29 +1,94 @@
-// Destruction Sandbox power registry — single source of truth for sandbox powers.
+// Destruction Sandbox ACTION REGISTRY — the single source of truth for every sandbox power.
 // Separate from the Guardian engine registry (engine/registry.ts); nothing here affects competitive play.
-// The future AI agent will receive this list (ids, descriptions, targeting) and may only call these ids.
+//
+// Every power is plain data: id, targeting, allowed intensity, duration limits, deterministic damage
+// rules, the visual effect it maps to, and a (future) competitive energy cost. The UI, the
+// simulation, the tests and the future AI agent all read from here. The AI may only produce
+// { power, target, intensity, duration } objects that are validated against this table — it can
+// never generate or run code.
 
 export type SandboxPowerId = "asteroid" | "meteor_shower" | "laser" | "freeze" | "black_hole" | "core_meltdown";
 
 export type PowerCategory = "cosmic" | "energy" | "destructive" | "defensive" | "ai";
 
+/** tap = one tap fires it; hold = active while the pointer is held (laser). */
 export type Interaction = "tap" | "hold";
+
+/**
+ * How the power changes the simulation:
+ *  - impact: discrete events (each asteroid / meteor / freeze lands once)
+ *  - sustained: damage proportional to elapsed SIMULATION time (laser, black hole, meltdown)
+ */
+export type Delivery = "impact" | "sustained";
+
+/** Visual systems in the effects engine. */
+export type EffectKind = "projectile" | "projectile_swarm" | "beam" | "ice" | "singularity" | "core_heat";
+
+export interface IntensityRange {
+  min: number;
+  max: number;
+  default: number;
+}
+
+export interface DurationLimits {
+  /** seconds of simulation time */
+  min: number;
+  max: number;
+  default: number;
+}
 
 export interface SandboxPowerDef {
   id: SandboxPowerId;
   name: string;
   category: PowerCategory;
   interaction: Interaction;
+  delivery: Delivery;
+  effect: EffectKind;
   /** Built and playable in the current release. */
   implemented: boolean;
-  /** Which build phase delivers it (shown on locked tiles). */
   phase: "3A" | "3B";
   description: string;
-  /** Deterministic simulation effect per impact. */
+  /** Short targeting instruction shown in the HUD. */
+  hint: string;
+  /** Every current power targets one point on the planet surface. */
+  targeting: "surface_point";
+  intensity: IntensityRange;
+  /** Only for sustained powers (and the laser's maximum single hold). */
+  duration: DurationLimits | null;
+  /**
+   * Deterministic damage. Impact powers: per event. Sustained powers: per simulation second.
+   * Both are multiplied by intensityFactor(intensity).
+   */
   integrityDamage: number; // percentage points
-  populationLoss: { land: number; ocean: number }; // fraction of current population
-  /** Visual crater radius in radians of arc on the planet surface. */
+  populationLoss: { land: number; ocean: number }; // fraction of current population (per event / per second)
+  /** Visual crater / region radius in radians of arc at intensity 2 (scaled by intensityFactor for freeze). */
   craterRadius: number;
+  /** Future Planet Siege mode: energy cost to use this power competitively. Not used in the sandbox. */
+  siegeEnergyCost: number;
 }
+
+/** Intensity 1/2/3 → damage multiplier. Shared by every power. */
+export const INTENSITY_FACTOR: Record<number, number> = { 1: 0.6, 2: 1, 3: 1.5 };
+export function intensityFactor(intensity: number): number {
+  return INTENSITY_FACTOR[intensity] ?? 1;
+}
+
+/** Meteors per shower at each intensity (bounded by the effects pool). */
+export const METEORS_PER_INTENSITY: Record<number, number> = { 1: 6, 2: 10, 3: 16 };
+/** Shower spread (radians of arc around the target) and arrival window (seconds). */
+export const SHOWER_SPREAD = 0.2;
+export const SHOWER_WINDOW = 1.8;
+
+/** Seconds after landing during which a crater counts as "hot" (molten) for interaction rules. */
+export const HOT_SECONDS = 14;
+/** Freeze over a hot area: extra integrity damage per quenched hot region (thermal shock), capped. */
+export const THERMAL_SHOCK_DAMAGE = 1;
+export const THERMAL_SHOCK_MAX = 3;
+/** A hot impact landing inside ice: extra integrity damage (steam explosion). */
+export const STEAM_BLAST_DAMAGE = 0.5;
+
+/** Sustained damage is flushed to the simulation in fixed quanta of simulation time. */
+export const SUSTAIN_QUANTUM = 0.25;
 
 export const SANDBOX_POWERS: Record<SandboxPowerId, SandboxPowerDef> = {
   asteroid: {
@@ -31,72 +96,114 @@ export const SANDBOX_POWERS: Record<SandboxPowerId, SandboxPowerDef> = {
     name: "Asteroid",
     category: "cosmic",
     interaction: "tap",
+    delivery: "impact",
+    effect: "projectile",
     implemented: true,
     phase: "3A",
     description: "A burning asteroid strikes the chosen point and leaves a molten crater.",
+    hint: "Tap Earth to strike",
+    targeting: "surface_point",
+    intensity: { min: 1, max: 3, default: 2 },
+    duration: null,
     integrityDamage: 4,
     populationLoss: { land: 0.02, ocean: 0.006 },
     craterRadius: 0.075,
+    siegeEnergyCost: 20,
   },
   meteor_shower: {
     id: "meteor_shower",
     name: "Meteor Shower",
     category: "cosmic",
     interaction: "tap",
-    implemented: false,
+    delivery: "impact",
+    effect: "projectile_swarm",
+    implemented: true,
     phase: "3B",
-    description: "Several smaller rocks rain down around the chosen point.",
-    integrityDamage: 6,
-    populationLoss: { land: 0.025, ocean: 0.008 },
-    craterRadius: 0.035,
+    description: "A swarm of burning rocks rains down around the chosen point.",
+    hint: "Tap Earth to call a shower",
+    targeting: "surface_point",
+    intensity: { min: 1, max: 3, default: 2 },
+    duration: null,
+    integrityDamage: 1.2, // per meteor
+    populationLoss: { land: 0.006, ocean: 0.0015 }, // per meteor
+    craterRadius: 0.032,
+    siegeEnergyCost: 30,
   },
   black_hole: {
     id: "black_hole",
     name: "Black Hole",
     category: "cosmic",
     interaction: "tap",
-    implemented: false,
+    delivery: "sustained",
+    effect: "singularity",
+    implemented: true,
     phase: "3B",
-    description: "A vortex with a glowing accretion disk distorts and devours the planet.",
-    integrityDamage: 0,
-    populationLoss: { land: 0, ocean: 0 },
-    craterRadius: 0,
+    description: "A singularity opens above the chosen point and tears at the planet until it collapses.",
+    hint: "Tap Earth to open a black hole above it",
+    targeting: "surface_point",
+    intensity: { min: 1, max: 3, default: 2 },
+    duration: { min: 4, max: 20, default: 10 },
+    integrityDamage: 1.2, // per second
+    populationLoss: { land: 0.006, ocean: 0.006 }, // per second
+    craterRadius: 0.05,
+    siegeEnergyCost: 45,
   },
   laser: {
     id: "laser",
     name: "Laser Beam",
     category: "energy",
     interaction: "hold",
-    implemented: false,
+    delivery: "sustained",
+    effect: "beam",
+    implemented: true,
     phase: "3B",
-    description: "Hold to sweep a continuous beam that leaves burning trails.",
-    integrityDamage: 0.5,
-    populationLoss: { land: 0.004, ocean: 0.001 },
-    craterRadius: 0.02,
+    description: "Hold to fire a continuous beam that carves burning trails.",
+    hint: "Hold and drag on Earth to fire",
+    targeting: "surface_point",
+    intensity: { min: 1, max: 3, default: 2 },
+    duration: { min: 0.25, max: 8, default: 3 }, // max single hold, then it must cool
+    integrityDamage: 1.5, // per second
+    populationLoss: { land: 0.008, ocean: 0.002 }, // per second
+    craterRadius: 0.022,
+    siegeEnergyCost: 25,
   },
   freeze: {
     id: "freeze",
-    name: "Freeze",
+    name: "Absolute Freeze",
     category: "energy",
     interaction: "tap",
-    implemented: false,
+    delivery: "impact",
+    effect: "ice",
+    implemented: true,
     phase: "3B",
-    description: "Ice spreads across the chosen region.",
+    description: "Ice spreads from the chosen point. Freezing molten ground causes thermal shock.",
+    hint: "Tap Earth to freeze a region",
+    targeting: "surface_point",
+    intensity: { min: 1, max: 3, default: 2 },
+    duration: null,
     integrityDamage: 1,
-    populationLoss: { land: 0.005, ocean: 0.001 },
-    craterRadius: 0.25,
+    populationLoss: { land: 0.006, ocean: 0.001 },
+    craterRadius: 0.28,
+    siegeEnergyCost: 15,
   },
   core_meltdown: {
     id: "core_meltdown",
     name: "Core Meltdown",
     category: "destructive",
     interaction: "tap",
-    implemented: false,
+    delivery: "sustained",
+    effect: "core_heat",
+    implemented: true,
     phase: "3B",
-    description: "Glowing cracks spread from the core across the surface.",
-    integrityDamage: 10,
-    populationLoss: { land: 0.05, ocean: 0.05 },
+    description: "The core overheats: lava cracks spread from the chosen point across the planet.",
+    hint: "Tap Earth to start a meltdown there",
+    targeting: "surface_point",
+    intensity: { min: 1, max: 3, default: 2 },
+    duration: { min: 4, max: 20, default: 12 },
+    integrityDamage: 1.6, // per second
+    populationLoss: { land: 0.01, ocean: 0.01 }, // per second
     craterRadius: 0,
+    siegeEnergyCost: 50,
   },
 };
 
@@ -112,6 +219,11 @@ export const CATEGORIES: { id: PowerCategory; name: string }[] = [
 
 export function isSandboxPowerId(v: unknown): v is SandboxPowerId {
   return typeof v === "string" && Object.prototype.hasOwnProperty.call(SANDBOX_POWERS, v);
+}
+
+/** Freeze radius grows with intensity. */
+export function freezeRadius(intensity: number): number {
+  return SANDBOX_POWERS.freeze.craterRadius * (0.75 + 0.25 * intensity);
 }
 
 export const START_POPULATION = 8_100_000_000;

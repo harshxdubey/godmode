@@ -51,12 +51,17 @@ export function PowerToolbar({ openCategory, onToggleCategory, selected, onSelec
                 aria-pressed={isSel}
                 aria-label={`${p.name}${locked ? ` (coming in Phase ${p.phase})` : ""}`}
                 title={p.description}
-                className={`relative flex h-[76px] w-[76px] shrink-0 flex-col items-center justify-center gap-1 rounded-xl border bg-black/55 backdrop-blur-sm transition active:scale-95 ${
-                  isSel ? "border-[#20BFFF] shadow-[0_0_0_1px_#20BFFF,0_0_18px_#20BFFF66]" : "border-white/15 hover:border-white/35"
+                className={`relative flex h-[76px] w-[76px] shrink-0 flex-col items-center justify-center gap-1 rounded-xl border bg-black/55 backdrop-blur-sm transition duration-200 active:scale-95 ${
+                  isSel
+                    ? "scale-[1.04] border-[#20BFFF] bg-[radial-gradient(circle_at_50%_35%,#20BFFF2e,#000000a0_70%)] shadow-[0_0_0_1px_#20BFFF,0_0_18px_#20BFFF66]"
+                    : "border-white/15 hover:-translate-y-0.5 hover:border-white/35"
                 } ${locked ? "opacity-45" : ""}`}
               >
                 <PowerIcon id={p.id} />
-                <span className="text-[10px] leading-none text-slate-200">{p.name}</span>
+                <span className="px-0.5 text-center text-[10px] leading-none text-slate-200">{p.name}</span>
+                {p.interaction === "hold" && (
+                  <span className="absolute left-1 top-1 rounded bg-[#ff2d6a]/25 px-1 text-[8px] font-semibold tracking-wider text-rose-100">HOLD</span>
+                )}
                 {locked && (
                   <span className="absolute right-1 top-1 rounded bg-white/10 px-1 text-[8px] font-semibold tracking-wider text-slate-300">
                     {p.phase}

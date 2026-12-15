@@ -12,7 +12,7 @@ import * as THREE from "three";
 import { QUALITY_PRESETS, useReducedMotion, useWebGLSupport, type Quality } from "@/lib/graphics";
 import { CameraRig } from "./CameraRig";
 import type { DamageField } from "./damage/DamageField";
-import { Earth, SUN_DIR, type SurfaceHit } from "./Earth";
+import { Earth, SUN_DIR, type AimHandler, type SurfaceHit } from "./Earth";
 import { PlanetContext } from "./PlanetContext";
 import { useEarthTextures } from "./textures";
 
@@ -34,6 +34,8 @@ export interface PlanetSceneProps {
   onSurfaceTap?: (hit: SurfaceHit) => void;
   /** Change this number to smoothly re-centre the camera. */
   recenterToken?: number;
+  /** Sandbox attack mode (hold powers): one-finger/mouse drags aim instead of rotating the camera. */
+  onAim?: AimHandler | null;
 }
 
 class SceneErrorBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
@@ -50,7 +52,7 @@ class SceneErrorBoundary extends Component<{ fallback: ReactNode; children: Reac
 }
 
 function PlanetSceneInner({
-  health, quality, fallback, children, fill, damageField, timeScale = 1, onSurfaceTap, recenterToken = 0,
+  health, quality, fallback, children, fill, damageField, timeScale = 1, onSurfaceTap, recenterToken = 0, onAim = null,
 }: PlanetSceneProps) {
   const webgl = useWebGLSupport();
   const reducedMotion = useReducedMotion();
@@ -90,6 +92,7 @@ function PlanetSceneInner({
                   damageField={damageField}
                   timeScale={timeScale}
                   onSurfaceTap={onSurfaceTap}
+                  onAim={onAim}
                 />
               )}
               {textures && children}
@@ -98,6 +101,7 @@ function PlanetSceneInner({
           <OrbitControls
             makeDefault
             enablePan={false}
+            enableRotate={!onAim}
             enableDamping
             dampingFactor={0.08}
             rotateSpeed={0.55}

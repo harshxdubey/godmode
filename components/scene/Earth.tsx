@@ -27,6 +27,10 @@ export interface SurfaceHit extends SurfaceTarget {
   worldPoint: Vec3;
 }
 
+/** Continuous aiming (laser): start on press, move while dragging (null = off the planet), end on release. */
+export type AimPhase = "start" | "move" | "end";
+export type AimHandler = (phase: AimPhase, hit: SurfaceHit | null) => void;
+
 interface Props {
   textures: EarthTextures;
   segments: number;
@@ -38,16 +42,21 @@ interface Props {
   /** 0 = paused, 1 = normal. */
   timeScale?: number;
   onSurfaceTap?: (hit: SurfaceHit) => void;
+  /** Attack mode for hold powers: drags aim instead of tapping (camera rotation is disabled by the scene). */
+  onAim?: AimHandler | null;
 }
 
 const noRaycast = () => null;
 
-export function Earth({ textures, segments, damage, reducedMotion, surfaceRef, damageField, timeScale = 1, onSurfaceTap }: Props) {
+export function Earth({ textures, segments, damage, reducedMotion, surfaceRef, damageField, timeScale = 1, onSurfaceTap, onAim }: Props) {
   const cloudsRef = useRef<THREE.Mesh>(null);
   const surfaceMatRef = useRef<THREE.ShaderMaterial>(null);
-  const maxCraters = damageField?.max ?? 1;
+  const atmoMatRef = useRef<THREE.ShaderMaterial>(null);
+  const budget = damageField?.budget ?? { craters: 1, burns: 1, freezes: 1 };
+  const maxCraters = budget.craters;
+  const budgetKey = `${budget.craters}-${budget.burns}-${budget.freezes}`;
 
-  const damageUniforms = useMemo(() => damageField?.uniforms ?? emptyDamageUniforms(1), [damageField]);
+  const damageUniforms = useMemo(() => damageField?.uniforms ?? emptyDamageUniforms(), [damageField]);
 
   const surfaceUniforms = useMemo(
     () => ({
@@ -61,7 +70,11 @@ export function Earth({ textures, segments, damage, reducedMotion, surfaceRef, d
     }),
     [textures, damageUniforms],
   );
-  const defines = useMemo(() => ({ MAX_CRATERS: maxCraters }), [maxCraters]);
+  const defines = useMemo(
+    () => ({ MAX_CRATERS: budget.craters, MAX_BURNS: budget.burns, MAX_FREEZE: budget.freezes }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [budgetKey],
+  );
 
   // Clouds: blast holes over live craters (computed in world space, so it lines up even though
   // the cloud shell rotates at a different speed from the surface).
@@ -69,13 +82,14 @@ export function Earth({ textures, segments, damage, reducedMotion, surfaceRef, d
     () => (shader: THREE.WebGLProgramParametersWithUniforms) => {
       shader.uniforms.uCraterWorld = damageUniforms.uCraterWorld;
       shader.uniforms.uCraterCount = damageUniforms.uCraterCount;
+      shader.uniforms.uFx = damageUniforms.uFx;
       shader.defines = { ...(shader.defines ?? {}), MAX_CRATERS: maxCraters };
       shader.vertexShader = "varying vec3 vCloudDir;\n" + shader.vertexShader.replace(
         "#include <begin_vertex>",
         "#include <begin_vertex>\n vCloudDir = normalize(mat3(modelMatrix) * position);",
       );
       shader.fragmentShader =
-        "varying vec3 vCloudDir;\nuniform vec4 uCraterWorld[MAX_CRATERS];\nuniform int uCraterCount;\n" +
+        "varying vec3 vCloudDir;\nuniform vec4 uCraterWorld[MAX_CRATERS];\nuniform int uCraterCount;\nuniform vec4 uFx;\n" +
         shader.fragmentShader.replace(
           "#include <alphamap_fragment>",
           `#include <alphamap_fragment>
@@ -86,7 +100,7 @@ export function Earth({ textures, segments, damage, reducedMotion, surfaceRef, d
             float d = acos(clamp(dot(normalize(vCloudDir), c.xyz), -1.0, 1.0));
             hole *= smoothstep(c.w * 0.8, c.w * 2.2, d);
           }
-          diffuseColor.a *= hole;`,
+          diffuseColor.a *= hole * uFx.y;`,
         );
     },
     [damageUniforms, maxCraters],
@@ -99,6 +113,7 @@ export function Earth({ textures, segments, damage, reducedMotion, surfaceRef, d
       uIntensity: { value: 1.15 },
       // sqrt(1 - (1/shellScale)^2): where the planet's limb falls on the shell
       uLimb: { value: Math.sqrt(1 - 1 / (ATMOSPHERE_SCALE * ATMOSPHERE_SCALE)) },
+      uAtmoTint: { value: new THREE.Vector4(0.29, 0.66, 1, 0) },
     }),
     [],
   );
@@ -114,11 +129,18 @@ export function Earth({ textures, segments, damage, reducedMotion, surfaceRef, d
     if (mat) {
       const u = mat.uniforms.uDamage;
       u.value += (damage - u.value) * Math.min(1, Math.min(delta, 0.1) * 2.5);
-      // R3F clones scalar uniforms when the material is built (arrays/textures stay shared),
-      // so copy the live crater count and simulation clock across every frame.
-      mat.uniforms.uCraterCount.value = damageUniforms.uCraterCount.value;
-      mat.uniforms.uTime.value = damageUniforms.uTime.value;
+      // The material may hold copies of scalar/vector uniforms (arrays and textures stay shared),
+      // so copy the live damage state across every frame. Cheap: a handful of numbers.
+      for (const key in damageUniforms) {
+        const src = damageUniforms[key].value;
+        const dst = mat.uniforms[key];
+        if (!dst || dst === damageUniforms[key]) continue;
+        if (typeof src === "number") dst.value = src;
+        else if (src instanceof THREE.Vector4 && dst.value !== src) (dst.value as THREE.Vector4).copy(src);
+      }
     }
+    const atmo = atmoMatRef.current;
+    if (atmo) (atmo.uniforms.uAtmoTint.value as THREE.Vector4).copy(damageUniforms.uAtmoTint.value);
   });
 
   // ---- tap vs drag vs pinch discrimination ----
@@ -142,13 +164,63 @@ export function Earth({ textures, segments, damage, reducedMotion, surfaceRef, d
     };
   }, [get]);
 
+  // ---- attack (aim) mode for hold powers ----
+  const aiming = useRef(false);
+  const toHit = (point: THREE.Vector3): SurfaceHit | null => {
+    const surface = surfaceRef.current;
+    if (!surface) return null;
+    const local = surface.worldToLocal(point.clone()).normalize();
+    const dir: Vec3 = [local.x, local.y, local.z];
+    return { dir, uv: dirToUv(dir), worldPoint: [point.x, point.y, point.z] };
+  };
+  useEffect(() => {
+    if (!onAim) return;
+    const stop = () => {
+      if (!aiming.current) return;
+      aiming.current = false;
+      onAim("end", null);
+    };
+    const multi = () => {
+      if (pointers.current.size > 1) stop(); // a second finger means pinch/zoom, never fire
+    };
+    const el = get().gl.domElement;
+    window.addEventListener("pointerup", stop);
+    window.addEventListener("pointercancel", stop);
+    window.addEventListener("blur", stop);
+    el.addEventListener("pointerdown", multi);
+    return () => {
+      window.removeEventListener("pointerup", stop);
+      window.removeEventListener("pointercancel", stop);
+      window.removeEventListener("blur", stop);
+      el.removeEventListener("pointerdown", multi);
+      stop();
+    };
+  }, [onAim, get]);
+
   const handleDown = (e: ThreeEvent<PointerEvent>) => {
+    if (onAim) {
+      if (pointers.current.size > 1) return;
+      e.stopPropagation();
+      const hit = toHit(e.point);
+      if (!hit) return;
+      aiming.current = true;
+      onAim("start", hit);
+      return;
+    }
     if (!onSurfaceTap) return;
     gesture.current = { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY, t: performance.now(), multi: pointers.current.size > 1 };
   };
 
+  const handleMove = (e: ThreeEvent<PointerEvent>) => {
+    if (!onAim || !aiming.current) return;
+    onAim("move", toHit(e.point));
+  };
+  const handleOut = () => {
+    if (onAim && aiming.current) onAim("move", null); // dragged off the planet: beam idles
+  };
+
   const handleUp = (e: ThreeEvent<PointerEvent>) => {
-    if (!onSurfaceTap || !surfaceRef.current) return;
+    if (onAim || !onSurfaceTap || !surfaceRef.current) return;
     const g = gesture.current;
     const moved = Math.hypot(e.nativeEvent.clientX - g.x, e.nativeEvent.clientY - g.y);
     if (g.multi || moved > TAP_MAX_MOVE_PX || performance.now() - g.t > TAP_MAX_MS) return; // drag/pinch: camera only
@@ -160,10 +232,17 @@ export function Earth({ textures, segments, damage, reducedMotion, surfaceRef, d
 
   return (
     <group rotation={[0, 0, AXIAL_TILT]}>
-      <mesh ref={surfaceRef} rotation={[0, -1.2, 0]} onPointerDown={handleDown} onPointerUp={handleUp}>
+      <mesh
+        ref={surfaceRef}
+        rotation={[0, -1.2, 0]}
+        onPointerDown={handleDown}
+        onPointerUp={handleUp}
+        onPointerMove={handleMove}
+        onPointerOut={handleOut}
+      >
         <sphereGeometry args={[EARTH_RADIUS, segments, segments / 2]} />
         <shaderMaterial
-          key={maxCraters /* recompile when the crater budget changes */}
+          key={budgetKey /* recompile when the damage budget changes */}
           ref={surfaceMatRef}
           vertexShader={earthVertex}
           fragmentShader={earthFragment}
@@ -191,6 +270,7 @@ export function Earth({ textures, segments, damage, reducedMotion, surfaceRef, d
       <mesh scale={ATMOSPHERE_SCALE} raycast={noRaycast}>
         <sphereGeometry args={[EARTH_RADIUS, segments, segments / 2]} />
         <shaderMaterial
+          ref={atmoMatRef}
           vertexShader={atmosphereVertex}
           fragmentShader={atmosphereFragment}
           uniforms={atmosphereUniforms}

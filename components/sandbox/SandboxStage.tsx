@@ -6,10 +6,11 @@
 import { useEffect, useState } from "react";
 import type { Quality } from "@/lib/graphics";
 import { DamageField } from "@/components/scene/damage/DamageField";
-import { ENGINE_BUDGETS, EffectsEngine } from "@/components/scene/effects/EffectsEngine";
+import { Bloom } from "@/components/scene/effects/Bloom";
+import { ENGINE_BUDGETS, EffectsEngine, type FxEvent } from "@/components/scene/effects/EffectsEngine";
 import { SandboxEffects, type SandboxSceneApi } from "@/components/scene/effects/SandboxEffects";
 import PlanetScene from "@/components/scene/PlanetScene";
-import type { SurfaceHit } from "@/components/scene/Earth";
+import type { AimHandler, SurfaceHit } from "@/components/scene/Earth";
 
 interface Props {
   quality: Quality;
@@ -17,13 +18,19 @@ interface Props {
   recenterToken: number;
   onSurfaceTap: (hit: SurfaceHit) => void;
   onReady: (api: SandboxSceneApi | null) => void;
+  onAim: AimHandler | null;
+  onFx: (e: FxEvent) => void;
+  bloom: boolean;
 }
 
-const MAX_LIVE_CRATERS = { low: 16, high: 32 } as const;
+const FIELD_BUDGETS = {
+  low: { craters: 16, burns: 40, freezes: 8 },
+  high: { craters: 32, burns: 64, freezes: 16 },
+} as const;
 
-export default function SandboxStage({ quality, timeScale, recenterToken, onSurfaceTap, onReady }: Props) {
+export default function SandboxStage({ quality, timeScale, recenterToken, onSurfaceTap, onReady, onAim, onFx, bloom }: Props) {
   // One set of GPU resources per quality level (the parent remounts this component on change).
-  const [damage] = useState(() => new DamageField(MAX_LIVE_CRATERS[quality], quality === "high" ? 2048 : 1024));
+  const [damage] = useState(() => new DamageField(FIELD_BUDGETS[quality], quality === "high" ? 2048 : 1024));
   const [engine] = useState(() => new EffectsEngine(damage, ENGINE_BUDGETS[quality]));
 
   useEffect(() => {
@@ -42,6 +49,7 @@ export default function SandboxStage({ quality, timeScale, recenterToken, onSurf
       timeScale={timeScale}
       onSurfaceTap={onSurfaceTap}
       recenterToken={recenterToken}
+      onAim={onAim}
       fallback={
         <div className="absolute inset-0 flex items-center justify-center p-8 text-center text-sm text-slate-300">
           The Destruction Sandbox needs 3D graphics (WebGL), which this device or browser doesn’t provide.
@@ -49,7 +57,8 @@ export default function SandboxStage({ quality, timeScale, recenterToken, onSurf
         </div>
       }
     >
-      <SandboxEffects engine={engine} damage={damage} timeScale={timeScale} onReady={onReady} />
+      <SandboxEffects engine={engine} damage={damage} timeScale={timeScale} onReady={onReady} onFx={onFx} />
+      {bloom && quality === "high" && <Bloom />}
     </PlanetScene>
   );
 }

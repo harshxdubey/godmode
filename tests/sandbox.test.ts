@@ -81,8 +81,10 @@ describe("invalid actions", () => {
   });
   it("validateLaunch explains locked powers", () => {
     expect(validateLaunch("asteroid", T)).toEqual({ ok: true });
-    const r = validateLaunch("black_hole", T);
-    expect(r.ok).toBe(false);
+    // 3B: every power is implemented, so the locked case is now an unknown power / destroyed planet.
+    expect(validateLaunch("black_hole", T)).toEqual({ ok: true });
+    expect(validateLaunch("supernova", T).ok).toBe(false);
+    expect(validateLaunch("asteroid", T, { destroyed: true }).ok).toBe(false);
   });
 });
 
@@ -121,6 +123,7 @@ describe("AI-ready commands (validation only, no AI)", () => {
     expect(validateCommands(Array(7).fill({ power: "asteroid", target: { lat: 0, lon: 0 } })).ok).toBe(false);
   });
   it("model description is derived from the registry", () => {
-    expect(describePowersForModel().map((p) => p.id)).toEqual(["asteroid"]);
+    // 3B: all six powers are implemented and described from the registry.
+    expect(describePowersForModel().map((p) => p.id).sort()).toEqual(Object.keys(SANDBOX_POWERS).sort());
   });
 });

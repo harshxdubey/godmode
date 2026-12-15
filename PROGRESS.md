@@ -6,12 +6,124 @@ Only real, observed evidence goes here. Nothing in this file is simulated.
 |---|---|---|
 | 1 · Foundation | ✅ Approved (git tag `phase-1`) | 15 Dec 2026 |
 | 2 · Basic 3D scene | ✅ Built and tested with real textures; awaiting approval | 15 Dec 2026 |
-| 3A · Sandbox UI, targeting, persistent asteroid damage | ✅ Built and tested locally; not committed or deployed; awaiting approval | 15 Dec 2026 |
-| 3B / 3C · More powers, sound, polish | ⏳ Not started | — |
+| 3A · Sandbox UI, targeting, persistent asteroid damage | ✅ Approved, committed (tag `phase-3a`); not deployed | 15 Dec 2026 |
+| 3B · All six powers, sound, destruction sequence, polish | ✅ Built and tested locally; not committed or deployed; awaiting approval | 15 Dec 2026 |
 | 4 · Runtime AI + RAG | ⏳ Not started (needs approved provider/model/key) | — |
 | 5 · Deploy core | ⏳ Not started (needs approval) | — |
 | 6 · User testing | ⏳ Not started | — |
 | 7 · Stretch modes | ⏳ Not started | — |
+
+---
+
+## Phase 3B · Advanced planetary destruction and cinematic effects — 15 Dec 2026
+
+Reference screenshot: mentioned again but not received, so the design follows the written spec with original visuals.
+
+### Built
+- **Shared action registry (`sandbox/registry.ts`):** every power has:
+  - an id, targeting, intensity range (1–3), duration limits and deterministic damage rules (per event or per simulation second);
+  - an effect mapping, a hint, and a future Planet Siege energy cost.
+- **`sandbox/actions.ts`:**
+  - `validateAction` rejects anything out of range; it never clamps values silently.
+  - A deterministic seeded meteor-shower plan.
+  - `SustainTracker`, which turns simulation time into fixed 0.25 s damage quanta, so damage never depends on frame rate.
+- **`sandbox/scheduler.ts`:** pending meteors run on simulation time, so they pause, speed up and are cancelled by reset.
+- **AI commands:** `sandbox/commands.ts` validates all six powers. Intensity and duration are checked, the laser requires a duration, and non-data input is rejected.
+- **One execution path:** `runAction()` in `SandboxApp` is used by taps now and will be used by the AI later. **No AI is implemented or faked.**
+- **Reducer additions:**
+  - `SUSTAINED` actions.
+  - Intensity scaling.
+  - `destroyedAt`, which is set once only.
+  - Thermal shock: freezing ground that was molten within the last 14 s costs +1 per spot (max 3).
+  - Steam blast: a hot impact landing on ice costs +0.5.
+- **Powers:**
+  1. **Meteor shower:** 6/10/16 meteors at intensity 1/2/3. Each has a random trajectory, size and timing, a burning trail, an explosion and a persistent crater. Damage is 1.2 per meteor. The shower reuses the asteroid engine through a pool of 32 (High) / 20 (Low).
+  2. **Laser:**
+     - The beam has a white-hot core and a pink glow, plus contact sparks and surface heating.
+     - It leaves a molten trail from bounded burn spots (at most about 33 per second, ring buffer of 64/40).
+     - Movement is smoothed, and damage counts simulation time only while the beam is on the planet.
+     - It stops on release, cancel, a second finger, pause or reset, and after 8 s of holding (overheat).
+     - **Attack / Rotate mode:** in Attack mode a one-finger drag aims and camera rotation is off; pinch still zooms.
+  3. **Freeze:**
+     - Ice spreads over 2.6 s with a sparkling frost front, then becomes permanent (baked into the scar map).
+     - Overlapping regions work, and the atmosphere turns blue-white.
+     - Hot craters inside the ice are quenched visually, with steam, and in the simulation (thermal shock).
+  4. **Black hole:**
+     - A dark horizon with a photon ring and a swirling, glowing accretion disk.
+     - Matter falls in, is stripped from the planet, and nearby particles and debris are pulled toward it.
+     - It leaves tidal scars and lasts a bounded 4–20 s, with only one active at a time.
+  5. **Core meltdown:**
+     - Lava cracks spread from the tapped point across the whole planet, with molten pools, an orange-red atmosphere, embers and rumble.
+     - The planet heats up and then cools, but the cracks persist.
+     - Cracks glow more as integrity falls below 35%.
+- **Destruction sequence:**
+  - Plays once when integrity first hits 0, in four stages: 2.6 s of rising instability with eruptions; a major flash; an expanding shockwave ring and a fragment halo; then a shattered molten remnant with the clouds gone.
+  - The overlay offers "Restore planet & destroy again". New attacks are blocked until the planet is restored.
+- **Sound (`lib/sandboxAudio.ts`):**
+  - Fully procedural Web Audio with no sound files: asteroid whoosh, impact boom, explosion, laser loop, freeze shimmer, black hole drone, meltdown rumble, space ambience, UI clicks and a destruction boom.
+  - Sound starts only after the first tap. Reset stops every loop, and pause suspends audio.
+- **Settings (⚙):** mute, volume, camera-shake strength, flash brightness and bloom (High only). They are saved in the browser.
+- **UI polish:**
+  - The selected power is shown with its name, icon and a 1–3 intensity control.
+  - Each power has its own targeting hint, and the laser tile has a HOLD badge.
+  - Selection animates, and the selected tile glows.
+- **Graphics:** subtle UnrealBloom on High quality, using three.js' own passes with no new dependency. Effect shaders are pre-compiled so the first use of a power does not stall a frame.
+- **Specular-map 404:** the request is removed. We have no licensed JPG for it, so the shader's ocean mask is used instead. Only the 3 texture files are requested now.
+
+### Tests (actual)
+| Check | Result |
+|---|---|
+| `npm test` | **66/66**: 41 original + 25 new |
+| typecheck / lint / build | 0 errors / 0 problems / success |
+
+The 25 new tests cover every power, invalid parameters, continuous damage at 30/60/144 fps, simultaneous effects, pause and 2× speed, reset during active effects, the destroyed planet, Guardian isolation and AI commands.
+
+**2 of the original 41 tests were changed**, because their expectations described 3A, where Black Hole was locked and only Asteroid was offered to the AI:
+- Black Hole is now expected to be valid; an unknown power and a destroyed planet are expected to be rejected.
+- The AI description is now expected to contain all six powers.
+
+### Browser verification (built-in browser, Apple M4 Mac; mouse plus emulated phone viewport)
+| Check | Result |
+|---|---|
+| Meteor shower (real click) | 10 meteors, 10 impacts, integrity 100 → 88 (10 × 1.2) |
+| Laser (real mouse hold-and-drag) | fired for 0.1 s: −0.15% (1.5%/s), 2 burns; **planet did not rotate** |
+| Laser (4 s command at intensity 3) | −9.0% (4 × 1.5 × 1.5), 21 burns, stopped itself |
+| Freeze on a hot laser scar | −2.5% (1.5 freeze + 1 thermal shock); "Thermal shock ×1" toast shown |
+| Freeze (real click) | ice spread from the tap point and stayed attached while the planet rotated |
+| Black hole | horizon, photon ring, disk, infalling matter; integrity drained over time; sound loop running |
+| Black hole + meltdown together | both drained at once |
+| Destruction | 16 asteroids at intensity 3 → 0%; sequence played once and the overlay appeared; new attacks were rejected ("Restore it first"); Restore cleared everything |
+| All five powers at once | 5/5 accepted; laser, black hole and meltdown sound loops all running |
+| Pause / resume | paused 2 s: integrity and clock frozen, laser stopped, audio suspended. Resumed 1 s: −2.16 (black hole 1.2 + meltdown at low intensity 0.96) |
+| Reset with effects active | 3 s later everything was 0, nothing landed afterwards, no sound loops |
+| Guardian at `/guardian` | full run to victory (2570) |
+| Phone emulation 375×812 | no controls off-screen; Attack/Rotate toggle visible; intensity buttons enlarged to 28×36 px |
+| Textures | only the 3 texture files are requested (no 404 any more) |
+
+### Performance (Apple M4, built-in browser)
+- **High quality with bloom, all powers active:** 52 fps, slowest frame 27 ms.
+- **Low quality, all powers started at once:** 60 fps, slowest frame 21 ms. Before pre-compiling shaders this was 58 fps with a 154 ms first-use hitch.
+- Automatic effect reduction stayed at 1.0 (not needed on this machine).
+
+### Bugs found and fixed while testing
+1. GLSL reserved word `active` broke the shader → renamed.
+2. three.js `Vector4()` defaults its 4th value to 1, which made the untouched planet render as "shattered" → set to zero explicitly.
+3. The black hole centre looked white (particles piling up + bloom) → particles are swallowed earlier and fade near the horizon, and the photon ring and bloom were dimmed.
+4. The meltdown was white-hot over the whole planet → it now has thin orange-red cracks and darker veined pools.
+5. Overlapping meteor flashes and shockwaves washed out the area → they now scale with crater size.
+6. Ice looked like a flat sticker and blew out to white over deserts → brightness capped and terrain shows through.
+7. Destruction fragments flew at the camera → kept in a halo around the planet.
+8. A first-use shader-compile hitch (154 ms) → pre-compiled at load.
+
+### Not verified / limitations
+- **Not tested on a real phone or tablet:** touch hold, pinch during attack mode and phone frame rate are only emulated.
+- **Sound** was checked only through the audio engine's state (context running, the expected loops active). I cannot hear it, so please listen and judge the mix.
+- **No true gravitational lensing:** the black hole uses a camera-facing photon ring that imitates the lensed disk, not a screen-space distortion pass.
+- **The planet does not physically break apart:** the destroyed state is a shader remnant plus a pooled fragment halo.
+- **Ice is a stylised shader approximation:** heavy overlap can look flat.
+- **Sound before the first tap:** a command fired before anyone has tapped the page has no sound (browser audio rule). Real players always tap first.
+- Land/ocean classification still uses the day-map colour.
+- **Not committed and not deployed:** the public link still shows Phase 2.
 
 ---
 

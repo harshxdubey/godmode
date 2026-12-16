@@ -1,6 +1,6 @@
 # ChatGPT brief — UI redesign "Less interface. More universe." (16 Dec 2026)
 
-**Status:** Visual/UX redesign done and committed locally. **NOT deployed** (Conquest still awaits the owner's approval). Gameplay, damage engine and Conquest rules unchanged.
+**Status:** Visual/UX redesign done and **deployed on the owner's approval** to https://godmode-livid.vercel.app (together with Conquest Level 1); verified live. Gameplay, damage engine and Conquest rules unchanged.
 
 **Changed**
 - **One design system:**

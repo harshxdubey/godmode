@@ -9,8 +9,8 @@ Only real, observed evidence goes here. Nothing in this file is simulated.
 | 3A · Sandbox UI, targeting, persistent asteroid damage | ✅ Approved, committed (tag `phase-3a`); not deployed | 15 Dec 2026 |
 | 3B · All six powers, sound, destruction sequence, polish | ✅ Committed (tag `phase-3b`) and deployed on owner's request | 16 Dec 2026 |
 | 3C · Real-time persistent planetary destruction | ✅ Committed (tag `phase-3c`) and deployed (owner's auto-deploy rule); awaiting visual approval | 16 Dec 2026 |
-| Direction change · Guardian removed, Free Destruction + Conquest L1 | ✅ Built, tested, committed locally; **not deployed** (owner approval needed) | 16 Dec 2026 |
-| UI redesign · "Less interface. More universe." | ✅ Built, tested, committed locally; **not deployed** | 16 Dec 2026 |
+| Direction change · Guardian removed, Free Destruction + Conquest L1 | ✅ Deployed on owner approval (16 Dec) | 16 Dec 2026 |
+| UI redesign · "Less interface. More universe." | ✅ Deployed on owner approval (16 Dec) | 16 Dec 2026 |
 | Conquest L2–L3 + planetary defences | ⏳ Waits for owner's Level 1 playtest | — |
 | 4 · Runtime AI (Gemini) — defence choice, Power Forge | ⏳ Later (old CHAOS opponent plan cancelled) | — |
 | 5 · Deploy core | ⏳ Not started (needs approval) | — |
@@ -44,6 +44,11 @@ step 1→2 advanced on a real tap, 2→3 on a real power change. Screenshots: `d
 **Issues found and fixed:** custom classes overrode Tailwind utilities (moved into `@layer components`); cramped mobile
 telemetry; active aim mode not highlighted. **Seen once, not fixed:** after a dev hot-reload the planet stayed blank until
 a normal reload (dev-only; a clean load always drew correctly).
+
+**Deployed (owner said "Yes, deploy"):** Vercel production deployment `godmode-ergfpixy0-harsh-43bb.vercel.app`
+→ https://godmode-livid.vercel.app (commit 90e2606, includes Conquest L1). Live checks: `/`, `/sandbox`, `/conquest` → 200,
+`/guardian` → 404 (removed); in the browser the new home rendered, Mission 01 began, a real tap spent ⚡20 and dropped
+integrity to 96.0, tutorial advanced, no console errors. Screenshot `docs/ui-redesign-screens/7-live-conquest.jpg`.
 
 **Not verified:** real iPhone/Android device, VoiceOver, the planet picker and Forge sheets were not screenshot-checked
 this round, owner's visual approval.

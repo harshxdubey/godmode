@@ -19,7 +19,6 @@ Persistent instructions for Claude Code in this repository. Read this first in e
    every finished version that passes tests, typecheck, lint and build is committed and deployed to production
    (https://godmode-livid.vercel.app) automatically, then verified live; report it in the ChatGPT brief. Never deploy
    failing or half-finished work; roll back if the live check fails. Paid features/billing still need explicit approval.
-   **Exception (16 Dec 2026):** the Conquest / Guardian-removal work is NOT deployed until the owner approves it.
 7. Explain manual steps in plain, beginner-friendly language. The owner is a beginner.
 8. Offline/practice play must always be visibly labelled and never counted as live AI.
 9. **ChatGPT brief — every time.** Whenever changes have been made (code, deploy, docs), the reply must START with a heading

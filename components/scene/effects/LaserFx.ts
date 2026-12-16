@@ -229,9 +229,9 @@ export class LaserFx {
       const from: Vec3 = this.lastBurn.lengthSq() === 0 ? cur : [this.lastBurn.x, this.lastBurn.y, this.lastBurn.z];
       const jump = this.lastBurn.lengthSq() === 0 ? 0 : this.cur.angleTo(this.lastBurn);
       // a beam held on one spot keeps drilling: ~0.04 R per second at intensity 2 → mantle in ~2 s, core in ~5 s
-      fx.damage.addTrench(jump > 0.6 ? cur : from, cur, radius * 0.8, 0.031 * (0.7 + 0.3 * o.intensity) * this.burnClock);
+      fx.damage.addTrench(jump > 0.6 ? cur : from, cur, radius * 0.8, 0.055 * (0.7 + 0.3 * o.intensity) * this.burnClock);
       // held on one spot: the walls slump and the shaft widens into a funnel-shaped pit
-      if (jump < radius * 0.5) fx.damage.addErosion(cur, radius * 2.6, 0.011 * (0.7 + 0.3 * o.intensity) * this.burnClock);
+      if (jump < radius * 0.5) fx.damage.addErosion(cur, radius * 2.6, 0.02 * (0.7 + 0.3 * o.intensity) * this.burnClock);
       this.lastBurn.copy(this.cur);
       this.burnClock = 0;
     }

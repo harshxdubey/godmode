@@ -14,11 +14,33 @@ Only real, observed evidence goes here. Nothing in this file is simulated.
 | Phone sound fix + deep planetary deformation | ✅ Deployed (auto-deploy rule) | 16 Dec 2026 |
 | Real-world population + regional voices | ✅ Deployed (auto-deploy rule) | 16 Dec 2026 |
 | Voices replaced by havoc sounds + news sting | ✅ Deployed (auto-deploy rule) | 16 Dec 2026 |
+| Deeper damage + 3× tougher planet | ✅ Deployed (auto-deploy rule) | 16 Dec 2026 |
 | Conquest L2–L3 + planetary defences | ⏳ Waits for owner's Level 1 playtest | — |
 | 4 · Runtime AI (Gemini) — defence choice, Power Forge | ⏳ Later (old CHAOS opponent plan cancelled) | — |
 | 5 · Deploy core | ⏳ Not started (needs approval) | — |
 | 6 · User testing | ⏳ Not started | — |
 | 7 · Stretch modes | ⏳ Not started | — |
+
+---
+
+## Deeper damage for every power + planet 3× tougher — 16 Dec 2026
+
+**Owner request:** every power should dig deeper and look real; integrity drops too fast — destruction should take a long time.
+
+**Depth (about 2×):** asteroid 0.05 → 0.10 per hit (small meteors 0.016 → 0.035), laser trench 0.031 → 0.055 and
+funnel 0.011 → 0.02 per second, black hole basin 0.03 → 0.06, meltdown sinkholes 0.012 → 0.03 (more fractures), freeze now
+shatters the crust (fractures + 0.025 sink; it changed nothing before). Core depth cap unchanged (0.30 R).
+Measured in the browser: one spot reaches the core after 3 asteroids (0.10 / 0.198 / 0.298 R).
+
+**Integrity:** new `DURABILITY = 3` in `sandbox/registry.ts`; every power's integrity damage and the combo bonuses are
+divided by it. An asteroid now costs 1.33 % (was 4 %); about 75 asteroids to destroy Earth (was 25). Conquest energy
+×3 (L1 1080, L2 1260, L3 1440) so the balance is unchanged: the balance tests still show asteroids-only loses and
+mixed powers win. Population losses are unchanged (they come from the real population grid).
+
+**Ocean craters:** the white "foil" ring on ocean craters was the sea-inflow layer (confirmed by tinting it red); it
+is now dark seawater with faint foam; no sea glint inside holes.
+
+**Checks (real):** tests 76/76 (hard-coded old numbers in 9 tests updated to the new values), typecheck, lint, build.
 
 ---
 

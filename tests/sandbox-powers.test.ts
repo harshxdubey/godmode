@@ -164,7 +164,7 @@ describe("pause and speed", () => {
 describe("freeze and heat interactions", () => {
   it("freezing a hot crater causes thermal shock once", () => {
     const s1 = apply(initialSandboxState(), impact("asteroid", 1), impact("freeze", 3));
-    const expected = 100 - 4 - SANDBOX_POWERS.freeze.integrityDamage - THERMAL_SHOCK_DAMAGE;
+    const expected = 100 - SANDBOX_POWERS.asteroid.integrityDamage - SANDBOX_POWERS.freeze.integrityDamage - THERMAL_SHOCK_DAMAGE;
     expect(s1.integrity).toBeCloseTo(expected, 6);
     expect(s1.lastBonus).toMatch(/Thermal shock/);
     const s2 = sandboxReducer(s1, impact("freeze", 4)); // already quenched → no second bonus
@@ -173,12 +173,13 @@ describe("freeze and heat interactions", () => {
   it("cold (old) or distant craters cause no thermal shock", () => {
     const old = apply(initialSandboxState(), impact("asteroid", 0), impact("freeze", HOT_SECONDS + 1));
     const far = apply(initialSandboxState(), impact("asteroid", 0, FAR), impact("freeze", 1));
-    expect(old.integrity).toBeCloseTo(100 - 4 - 1, 6);
-    expect(far.integrity).toBeCloseTo(100 - 4 - 1, 6);
+    const plain = 100 - SANDBOX_POWERS.asteroid.integrityDamage - SANDBOX_POWERS.freeze.integrityDamage;
+    expect(old.integrity).toBeCloseTo(plain, 5);
+    expect(far.integrity).toBeCloseTo(plain, 5);
   });
   it("a hot impact inside ice causes a steam blast", () => {
     const s = apply(initialSandboxState(), impact("freeze", 0), impact("asteroid", 5));
-    expect(s.integrity).toBeCloseTo(100 - 1 - 4 - STEAM_BLAST_DAMAGE, 6);
+    expect(s.integrity).toBeCloseTo(100 - SANDBOX_POWERS.freeze.integrityDamage - SANDBOX_POWERS.asteroid.integrityDamage - STEAM_BLAST_DAMAGE, 5);
     expect(s.lastBonus).toBe("Steam blast");
   });
 });

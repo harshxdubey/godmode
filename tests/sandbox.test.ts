@@ -39,7 +39,7 @@ describe("surface coordinates", () => {
 describe("damage accumulation", () => {
   it("each asteroid lowers integrity by the registry amount and records a region", () => {
     const s = apply(initialSandboxState(), hit(1), hit(2), hit(3));
-    expect(s.integrity).toBe(100 - 3 * SANDBOX_POWERS.asteroid.integrityDamage);
+    expect(s.integrity).toBeCloseTo(100 - 3 * SANDBOX_POWERS.asteroid.integrityDamage, 4);
     expect(s.impacts).toBe(3);
     expect(s.regions.map((r) => r.id)).toEqual(["h1", "h2", "h3"]);
   });
@@ -56,11 +56,11 @@ describe("damage accumulation", () => {
   });
   it("integrity clamps at 0, planet destroyed, population 0, further hits still allowed", () => {
     let s = initialSandboxState();
-    for (let i = 0; i < 40; i++) s = sandboxReducer(s, hit(i));
+    for (let i = 0; i < 120; i++) s = sandboxReducer(s, hit(i)); // 75 asteroids destroy the planet (DURABILITY 3)
     expect(s.integrity).toBe(0);
     expect(s.destroyed).toBe(true);
     expect(s.population).toBe(0);
-    expect(s.impacts).toBe(40);
+    expect(s.impacts).toBe(120);
   });
 });
 
@@ -107,7 +107,7 @@ describe("isolation between the destruction simulation and the Conquest campaign
     const c1 = conquestReducer(c0, { type: "SPEND", amount: 50 });
     expect(c1.energy).toBe(c0.energy - 50);
     expect(JSON.stringify(s)).toBe(sSnapshot);
-    expect(s.integrity).toBe(60);
+    expect(s.integrity).toBeCloseTo(100 - 10 * SANDBOX_POWERS.asteroid.integrityDamage, 4);
   });
 });
 

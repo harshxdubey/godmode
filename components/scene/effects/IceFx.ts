@@ -33,6 +33,8 @@ export class IceFx {
     const fx = this.fx;
     if (fx.destroyed) return 0;
     const quenched = fx.damage.addFreeze(dir, radius, fx.simTime, SPREAD_SECONDS, 1);
+    // flash-freezing shatters the crust: a cracked, sunken ice field
+    fx.damage.addFractures(dir, radius * 0.85, 0.5, 0.025);
     const center = new THREE.Vector3(...dir).normalize();
     if (this.fronts.length >= MAX_ACTIVE) this.fronts.shift();
     this.fronts.push({ dir: center, radius, age: 0, acc: 0 });

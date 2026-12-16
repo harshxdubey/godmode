@@ -209,11 +209,12 @@ export const earthFragment = /* glsl */ `
       float waterStream = smoothstep(0.4, 0.8, vnoise(across * 0.4 + away * (along * 0.07 + uTime * 1.1)));
       float foamFine = smoothstep(0.55, 0.85, vnoise(across * 1.1 + away * (along * 0.18 + uTime * 2.2)));
       float waterK = spill * waterHere;
-      vec3 torrent = mix(vec3(0.03, 0.18, 0.3), vec3(0.85, 0.94, 1.0), max(waterStream * 0.85, foamFine * 0.7));
+      // mostly dark, churning seawater with thin foam streaks (a white sheet looked like crumpled foil)
+      vec3 torrent = mix(vec3(0.012, 0.05, 0.09), vec3(0.3, 0.4, 0.47), waterStream * 0.15 + foamFine * 0.3);
       day = mix(day, torrent, waterK * 0.9);
-      dmgEmissive += vec3(0.5, 0.72, 0.9) * waterK * max(waterStream, foamFine) * 0.12;
+      dmgEmissive += vec3(0.5, 0.72, 0.9) * waterK * foamFine * 0.03;
       float steam = waterK * smoothstep(crustK * 1.2, crustK * 2.5, nearDeep) * (0.5 + 0.5 * flowN);
-      dmgEmissive += vec3(0.85, 0.88, 0.92) * steam * 0.15;
+      dmgEmissive += vec3(0.85, 0.88, 0.92) * steam * 0.07;
     }
     }
     // cities destroyed wherever the ground is ruined
@@ -344,6 +345,7 @@ export const earthFragment = /* glsl */ `
     float oceanMask = uHasSpecular > 0.5
       ? texture2D(uSpecular, vUv).r
       : smoothstep(0.08, 0.0, day.r - day.b * 0.6);
+    oceanMask *= smoothstep(-0.006, -0.001, h); // no sea glint on the walls of a hole — it read as shiny foil
     oceanMask = max(oceanMask * (1.0 - ice), ice * 0.7);
     vec3 hv = normalize(uSunDir + v);
     float spec = pow(max(dot(n, hv), 0.0), 60.0) * oceanMask * dayMix;

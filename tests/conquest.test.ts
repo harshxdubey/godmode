@@ -65,7 +65,7 @@ describe("campaign flow", () => {
 
   it("spending only works while playing and never goes below zero", () => {
     expect(run(initialConquest(1), { type: "SPEND", amount: 50 }).energy).toBe(CONQUEST_LEVELS[1].energy);
-    const s = run(playing(), { type: "SPEND", amount: 50 }, { type: "SPEND", amount: 1000 });
+    const s = run(playing(), { type: "SPEND", amount: 50 }, { type: "SPEND", amount: 5000 });
     expect(s.energy).toBe(0);
     expect(s.spent).toBe(CONQUEST_LEVELS[1].energy);
     expect(run(playing(), { type: "SPEND", amount: -5 }).energy).toBe(CONQUEST_LEVELS[1].energy);
@@ -75,16 +75,18 @@ describe("campaign flow", () => {
     const s = run(playing(), { type: "SPEND", amount: 100 }, { type: "WIN", at: 70 }, { type: "WIN", at: 999 });
     expect(s.status).toBe("won");
     expect(s.result!.seconds).toBe(60);
-    expect(s.result!.energyLeft).toBe(260);
-    expect(s.result!.stars).toBe(3); // 260/360 left ≥ 30 %
-    expect(s.result!.score).toBe(scoreAttempt(1, 260, 60).score);
+    const left = CONQUEST_LEVELS[1].energy - 100;
+    expect(s.result!.energyLeft).toBe(left);
+    expect(s.result!.stars).toBe(3); // most energy left
+    expect(s.result!.score).toBe(scoreAttempt(1, left, 60).score);
   });
 
   it("stars: 3 / 2 / 1 by energy left", () => {
-    expect(scoreAttempt(1, 200, 60).stars).toBe(3);
-    expect(scoreAttempt(1, 60, 60).stars).toBe(2);
-    expect(scoreAttempt(1, 5, 60).stars).toBe(1);
-    expect(scoreAttempt(1, 200, 60).score).toBeGreaterThan(scoreAttempt(1, 60, 60).score);
+    const E = CONQUEST_LEVELS[1].energy;
+    expect(scoreAttempt(1, E * 0.55, 60).stars).toBe(3);
+    expect(scoreAttempt(1, E * 0.17, 60).stars).toBe(2);
+    expect(scoreAttempt(1, E * 0.014, 60).stars).toBe(1);
+    expect(scoreAttempt(1, E * 0.55, 60).score).toBeGreaterThan(scoreAttempt(1, E * 0.17, 60).score);
     expect(scoreAttempt(1, 100, 30).score).toBeGreaterThan(scoreAttempt(1, 100, 200).score);
   });
 

@@ -637,7 +637,7 @@ export class EffectsEngine {
     const inIce = this.damage.isFrozen(dir);
     // persistent damage (planet-local): permanent crater in the canonical grid + temporary heat/flash.
     // Repeated hits deepen the same crater (cumulative depth, clamped at the planet's interior).
-    const depth = a.small ? 0.016 * (a.radius / 0.032) : 0.05 * (a.radius / 0.075);
+    const depth = a.small ? 0.035 * (a.radius / 0.032) : 0.1 * (a.radius / 0.075);
     this.damage.addCrater(dir, a.radius, this.simTime, 1, a.small ? 9 : 14, depth);
     const scale = a.small ? 0.45 * a.size : 1;
     this.explosion(p, normal, scale);

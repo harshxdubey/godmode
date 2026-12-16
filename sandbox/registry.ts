@@ -75,6 +75,12 @@ export interface SandboxPowerDef {
 
 /** Intensity 1/2/3 → damage multiplier. Shared by every power. */
 export const INTENSITY_FACTOR: Record<number, number> = { 1: 0.6, 2: 1, 3: 1.5 };
+/**
+ * How tough the planet is. Every power's integrity damage (and the combo bonuses) is divided by this, so the
+ * planet takes this many times longer to destroy. 3 = owner request (16 Dec 2026): destruction should take a long time.
+ */
+export const DURABILITY = 3;
+
 export function intensityFactor(intensity: number): number {
   return INTENSITY_FACTOR[intensity] ?? 1;
 }
@@ -88,10 +94,10 @@ export const SHOWER_WINDOW = 1.8;
 /** Seconds after landing during which a crater counts as "hot" (molten) for interaction rules. */
 export const HOT_SECONDS = 14;
 /** Freeze over a hot area: extra integrity damage per quenched hot region (thermal shock), capped. */
-export const THERMAL_SHOCK_DAMAGE = 1;
+export const THERMAL_SHOCK_DAMAGE = 1 / DURABILITY;
 export const THERMAL_SHOCK_MAX = 3;
 /** A hot impact landing inside ice: extra integrity damage (steam explosion). */
-export const STEAM_BLAST_DAMAGE = 0.5;
+export const STEAM_BLAST_DAMAGE = 0.5 / DURABILITY;
 
 /** Sustained damage is flushed to the simulation in fixed quanta of simulation time. */
 export const SUSTAIN_QUANTUM = 0.25;
@@ -111,7 +117,7 @@ export const SANDBOX_POWERS: Record<SandboxPowerId, SandboxPowerDef> = {
     targeting: "surface_point",
     intensity: { min: 1, max: 3, default: 2 },
     duration: null,
-    integrityDamage: 4,
+    integrityDamage: 4 / DURABILITY,
     populationLoss: { land: 0.02, ocean: 0.006 },
     craterRadius: 0.075,
     energyCost: 20,
@@ -130,7 +136,7 @@ export const SANDBOX_POWERS: Record<SandboxPowerId, SandboxPowerDef> = {
     targeting: "surface_point",
     intensity: { min: 1, max: 3, default: 2 },
     duration: null,
-    integrityDamage: 1.2, // per meteor
+    integrityDamage: 1.2 / DURABILITY, // per meteor
     populationLoss: { land: 0.006, ocean: 0.0015 }, // per meteor
     craterRadius: 0.032,
     energyCost: 30,
@@ -149,7 +155,7 @@ export const SANDBOX_POWERS: Record<SandboxPowerId, SandboxPowerDef> = {
     targeting: "surface_point",
     intensity: { min: 1, max: 3, default: 2 },
     duration: { min: 4, max: 20, default: 10 },
-    integrityDamage: 1.2, // per second
+    integrityDamage: 1.2 / DURABILITY, // per second
     populationLoss: { land: 0.006, ocean: 0.006 }, // per second
     craterRadius: 0.05,
     energyCost: 40,
@@ -168,7 +174,7 @@ export const SANDBOX_POWERS: Record<SandboxPowerId, SandboxPowerDef> = {
     targeting: "surface_point",
     intensity: { min: 1, max: 3, default: 2 },
     duration: { min: 0.25, max: 8, default: 3 }, // max single hold, then it must cool
-    integrityDamage: 1.5, // per second
+    integrityDamage: 1.5 / DURABILITY, // per second
     populationLoss: { land: 0.008, ocean: 0.002 }, // per second
     craterRadius: 0.022,
     energyCost: 4,
@@ -187,7 +193,7 @@ export const SANDBOX_POWERS: Record<SandboxPowerId, SandboxPowerDef> = {
     targeting: "surface_point",
     intensity: { min: 1, max: 3, default: 2 },
     duration: null,
-    integrityDamage: 1,
+    integrityDamage: 1 / DURABILITY,
     populationLoss: { land: 0.006, ocean: 0.001 },
     craterRadius: 0.28,
     energyCost: 8,
@@ -206,7 +212,7 @@ export const SANDBOX_POWERS: Record<SandboxPowerId, SandboxPowerDef> = {
     targeting: "surface_point",
     intensity: { min: 1, max: 3, default: 2 },
     duration: { min: 4, max: 20, default: 12 },
-    integrityDamage: 1.6, // per second
+    integrityDamage: 1.6 / DURABILITY, // per second
     populationLoss: { land: 0.01, ocean: 0.01 }, // per second
     craterRadius: 0,
     energyCost: 50,

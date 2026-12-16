@@ -187,7 +187,7 @@ export class BlackHoleFx {
           [subDir[0] + rand(-0.06, 0.06), subDir[1] + rand(-0.06, 0.06), subDir[2] + rand(-0.06, 0.06)],
           0.28,
           // a full-length black hole scoops a basin down through the mantle to the core
-          0.03 * (0.7 + 0.3 * o.intensity) * this.burnClock,
+          0.06 * (0.7 + 0.3 * o.intensity) * this.burnClock,
         );
         this.burnClock = 0;
         fx.damage.addBurn(subDir, 0.05, fx.simTime, 0.7, 10);

@@ -46,6 +46,9 @@ Nigeria → en-ZA fallback.
 **Checks (real):** tests 76/76 (5 new: country lookup India/USA/Australia/Philippines/Nigeria/ocean, proportional loss,
 reset), typecheck, lint, build. Browser HUD shows "COUNTRY −killed · remaining left".
 
+**Deployed:** `godmode-9ec5islhq-harsh-43bb.vercel.app` → https://godmode-livid.vercel.app. Live: start population
+7.65 B; a real tap on the West African coast showed "GUINEA-BISSAU −181.8 K · 1.7 M left"; no console errors.
+
 **Not verified:** which voices the owner's iPhone has (Filipino/Swahili usually missing → fallback), how the voices sound on
 the phone, that speech works in the home-screen app.
 

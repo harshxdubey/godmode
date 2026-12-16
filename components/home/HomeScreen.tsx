@@ -2,57 +2,69 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { Icon } from "@/components/ui/Icon";
+import { PLANETS } from "@/components/ui/planets";
+import { Readout } from "@/components/ui/Telemetry";
 import { useConquestProgress } from "@/lib/conquestProgress";
 import { useQuality } from "@/lib/graphics";
-import { CONQUEST_LEVELS, LEVEL_IDS } from "@/sandbox/conquest";
+import { LEVEL_IDS } from "@/sandbox/conquest";
 
 const PlanetScene = dynamic(() => import("@/components/scene/PlanetScene"), { ssr: false });
 
-/** Two ways to play the same destruction game, over the live planet. */
+/** The planet is the interface. Two ways in, nothing else. */
 export function HomeScreen() {
   const quality = useQuality();
   const progress = useConquestProgress();
   const stars = LEVEL_IDS.reduce((n, id) => n + (progress.records[id]?.bestStars ?? 0), 0);
-  const built = LEVEL_IDS.filter((id) => CONQUEST_LEVELS[id].available).length;
+  const earth = PLANETS[0];
 
   return (
-    <main className="fixed inset-0 overflow-hidden bg-[#02030a]">
-      <div className="absolute inset-0 opacity-90">
-        <PlanetScene health={100} quality={quality} fill={0.85} fallback={null} />
+    <main className="gm-app fixed inset-0 overflow-hidden bg-[var(--gm-bg)] text-[var(--gm-text)]">
+      <div className="gm-fade absolute inset-0">
+        <PlanetScene health={100} quality={quality} fill={0.82} fallback={null} />
       </div>
-      <div className="pointer-events-none absolute inset-0 flex flex-col justify-end bg-[linear-gradient(to_top,#02030af2_0%,#02030a99_40%,transparent_70%)] px-5 pb-[max(24px,env(safe-area-inset-bottom))] sm:justify-center sm:bg-[linear-gradient(to_right,#02030af2_0%,#02030a88_40%,transparent_65%)] sm:px-12">
-        <div className="pointer-events-auto max-w-md">
-          <p className="text-[10px] uppercase tracking-[0.45em] text-slate-400">The AI Universe Sandbox</p>
-          <h1 className="mt-2 text-5xl font-extralight tracking-[0.3em] text-white sm:text-6xl">GODMODE</h1>
-          <p className="mt-2 text-sm text-slate-400">Every crater stays. Every planet falls.</p>
+      {/* a single quiet vignette so type stays legible over the planet */}
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_45%,rgb(1_2_5/0.75)_100%)]" />
 
-          <div className="mt-8 flex flex-col gap-3">
-            <Link
-              href="/conquest"
-              className="group flex min-h-[72px] items-center justify-between rounded-xl border border-amber-300/60 bg-amber-300/10 px-5 transition hover:bg-amber-300/20"
-            >
-              <span>
-                <span className="block text-sm font-semibold uppercase tracking-[0.25em] text-white">Conquest</span>
-                <span className="block text-xs text-slate-300">Limited energy. Three lives. Destroy the planet.</span>
-                <span className="mt-1 block text-[11px] text-amber-200/90">
-                  ★ {stars}/{LEVEL_IDS.length * 3} · {built} of {LEVEL_IDS.length} planets ready
-                </span>
-              </span>
-              <span className="text-amber-300 transition group-hover:translate-x-0.5">→</span>
-            </Link>
-            <Link
-              href="/sandbox"
-              className="group flex min-h-[64px] items-center justify-between rounded-xl border border-[#20BFFF]/60 bg-[#20BFFF]/10 px-5 transition hover:bg-[#20BFFF]/20"
-            >
-              <span>
-                <span className="block text-sm font-semibold uppercase tracking-[0.25em] text-white">Free Destruction</span>
-                <span className="block text-xs text-slate-400">Unlimited powers. No rules. Just you and a planet.</span>
-              </span>
-              <span className="text-[#20BFFF] transition group-hover:translate-x-0.5">→</span>
-            </Link>
-          </div>
+      {/* top: identity + target telemetry */}
+      <header className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between px-6 pt-[max(20px,env(safe-area-inset-top))] sm:px-10 sm:pt-8">
+        <div className="gm-rise">
+          <h1 className="text-[15px] font-light tracking-[0.5em] text-white">GODMODE</h1>
         </div>
-      </div>
+        <div className="gm-rise hidden gap-8 sm:flex" style={{ animationDelay: "120ms" }}>
+          <Readout label="Target" value={earth.name.toUpperCase()} />
+          {earth.stats.map((s) => (
+            <Readout key={s.label} label={s.label} value={s.value} unit={s.unit} />
+          ))}
+        </div>
+      </header>
+
+      {/* bottom: thumb zone */}
+      <nav
+        className="absolute inset-x-0 bottom-0 flex flex-col gap-2 px-6 pb-[max(28px,env(safe-area-inset-bottom))] sm:left-10 sm:right-auto sm:w-[360px] sm:px-0 sm:pb-12"
+        aria-label="Game modes"
+      >
+        <Link href="/conquest" className="gm-primary gm-focus gm-rise justify-between" style={{ animationDelay: "200ms" }}>
+          <span>Conquest</span>
+          <span className="flex items-center gap-3">
+            {stars > 0 && (
+              <span className="flex items-center gap-1 font-mono text-[12px] font-normal text-black/55">
+                <Icon name="star" size={12} />
+                {stars}/{LEVEL_IDS.length * 3}
+              </span>
+            )}
+            <Icon name="chevron" size={18} />
+          </span>
+        </Link>
+        <Link
+          href="/sandbox"
+          className="gm-surface gm-focus gm-rise flex min-h-12 items-center justify-between rounded-full px-7 text-[15px] text-white transition active:scale-[0.97]"
+          style={{ animationDelay: "280ms" }}
+        >
+          <span>Free Destruction</span>
+          <Icon name="chevron" size={18} className="text-[var(--gm-faint)]" />
+        </Link>
+      </nav>
     </main>
   );
 }

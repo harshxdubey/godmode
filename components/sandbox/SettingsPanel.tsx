@@ -1,5 +1,6 @@
 "use client";
 
+import { Sheet } from "@/components/ui/Sheet";
 import type { Quality } from "@/lib/graphics";
 import type { SandboxSettings } from "@/lib/sandboxSettings";
 
@@ -7,13 +8,39 @@ interface Props {
   settings: SandboxSettings;
   quality: Quality;
   onChange: (patch: Partial<SandboxSettings>) => void;
+  onQuality: () => void;
+  onTutorial: () => void;
   onClose: () => void;
+}
+
+function Switch({ on, onToggle, label, disabled }: { on: boolean; onToggle: () => void; label: string; disabled?: boolean }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      disabled={disabled}
+      onClick={onToggle}
+      className={`gm-focus relative h-[30px] w-[50px] shrink-0 rounded-full transition-colors duration-300 disabled:opacity-35 ${on ? "bg-[var(--gm-accent)]" : "bg-white/15"}`}
+    >
+      <span className={`absolute top-[3px] h-6 w-6 rounded-full bg-white shadow transition-[left] duration-300 ease-[var(--gm-ease)] ${on ? "left-[23px]" : "left-[3px]"}`} />
+    </button>
+  );
+}
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex min-h-12 items-center justify-between gap-4">
+      <span className="text-[14px] text-[var(--gm-dim)]">{label}</span>
+      {children}
+    </div>
+  );
 }
 
 function Slider({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
   return (
-    <label className="flex items-center justify-between gap-3 py-1.5">
-      <span className="text-slate-300">{label}</span>
+    <Row label={label}>
       <input
         type="range"
         min={0}
@@ -21,48 +48,46 @@ function Slider({ label, value, onChange }: { label: string; value: number; onCh
         step={5}
         value={Math.round(value * 100)}
         onChange={(e) => onChange(Number(e.target.value) / 100)}
-        className="w-28 accent-[#20BFFF]"
+        className="gm-range w-32"
         aria-label={label}
       />
-    </label>
+    </Row>
   );
 }
 
-/** Sound, camera shake, flash and bloom controls (saved in this browser). */
-export function SettingsPanel({ settings, quality, onChange, onClose }: Props) {
+/** Sound, comfort and graphics (saved in this browser). */
+export function SettingsPanel({ settings, quality, onChange, onQuality, onTutorial, onClose }: Props) {
   return (
-    <div className="pointer-events-auto absolute right-0 top-12 z-30 w-64 rounded-xl border border-white/15 bg-black/85 p-3 text-xs backdrop-blur-md">
-      <div className="mb-1 flex items-center justify-between">
-        <span className="text-[10px] uppercase tracking-[0.25em] text-slate-400">Sound &amp; effects</span>
-        <button type="button" onClick={onClose} aria-label="Close settings" className="h-7 w-7 rounded-full text-slate-400 hover:text-white">✕</button>
+    <Sheet title="Settings" onClose={onClose}>
+      <div className="divide-y divide-white/[0.06]">
+        <Row label="Sound">
+          <Switch label="Sound" on={!settings.muted} onToggle={() => onChange({ muted: !settings.muted })} />
+        </Row>
+        <Slider label="Volume" value={settings.volume} onChange={(v) => onChange({ volume: v })} />
+        <Slider label="Camera shake" value={settings.shake} onChange={(v) => onChange({ shake: v })} />
+        <Slider label="Flashes" value={settings.flash} onChange={(v) => onChange({ flash: v })} />
+        <Row label="Graphics">
+          <div className="flex rounded-full bg-white/[0.07] p-0.5 text-[13px]" role="group" aria-label="Graphics quality">
+            {(["low", "high"] as const).map((q) => (
+              <button
+                key={q}
+                type="button"
+                aria-pressed={quality === q}
+                onClick={() => quality !== q && onQuality()}
+                className={`min-h-8 rounded-full px-4 capitalize transition ${quality === q ? "bg-white/15 text-white" : "text-[var(--gm-faint)]"}`}
+              >
+                {q}
+              </button>
+            ))}
+          </div>
+        </Row>
+        <Row label="Bloom">
+          <Switch label="Bloom" on={settings.bloom} disabled={quality === "low"} onToggle={() => onChange({ bloom: !settings.bloom })} />
+        </Row>
+        <button type="button" onClick={onTutorial} className="flex min-h-12 w-full items-center text-left text-[14px] text-[var(--gm-accent)]">
+          Show controls again
+        </button>
       </div>
-      <label className="flex items-center justify-between py-1.5">
-        <span className="text-slate-300">Sound</span>
-        <button
-          type="button"
-          onClick={() => onChange({ muted: !settings.muted })}
-          aria-pressed={!settings.muted}
-          className={`min-h-7 rounded-full px-3 ${settings.muted ? "bg-white/10 text-slate-400" : "bg-[#20BFFF]/25 text-white"}`}
-        >
-          {settings.muted ? "Off" : "On"}
-        </button>
-      </label>
-      <Slider label="Volume" value={settings.volume} onChange={(v) => onChange({ volume: v })} />
-      <Slider label="Camera shake" value={settings.shake} onChange={(v) => onChange({ shake: v })} />
-      <Slider label="Flashes" value={settings.flash} onChange={(v) => onChange({ flash: v })} />
-      <label className="flex items-center justify-between py-1.5">
-        <span className={quality === "high" ? "text-slate-300" : "text-slate-500"}>Bloom glow {quality === "low" && "(High GFX)"}</span>
-        <button
-          type="button"
-          disabled={quality === "low"}
-          onClick={() => onChange({ bloom: !settings.bloom })}
-          aria-pressed={settings.bloom}
-          className={`min-h-7 rounded-full px-3 disabled:opacity-40 ${settings.bloom ? "bg-[#20BFFF]/25 text-white" : "bg-white/10 text-slate-400"}`}
-        >
-          {settings.bloom ? "On" : "Off"}
-        </button>
-      </label>
-      <p className="pt-1 text-[10px] leading-snug text-slate-500">All sounds are generated live in your browser. Lower shake and flashes if they are uncomfortable.</p>
-    </div>
+    </Sheet>
   );
 }

@@ -10,11 +10,43 @@ Only real, observed evidence goes here. Nothing in this file is simulated.
 | 3B · All six powers, sound, destruction sequence, polish | ✅ Committed (tag `phase-3b`) and deployed on owner's request | 16 Dec 2026 |
 | 3C · Real-time persistent planetary destruction | ✅ Committed (tag `phase-3c`) and deployed (owner's auto-deploy rule); awaiting visual approval | 16 Dec 2026 |
 | Direction change · Guardian removed, Free Destruction + Conquest L1 | ✅ Built, tested, committed locally; **not deployed** (owner approval needed) | 16 Dec 2026 |
+| UI redesign · "Less interface. More universe." | ✅ Built, tested, committed locally; **not deployed** | 16 Dec 2026 |
 | Conquest L2–L3 + planetary defences | ⏳ Waits for owner's Level 1 playtest | — |
 | 4 · Runtime AI (Gemini) — defence choice, Power Forge | ⏳ Later (old CHAOS opponent plan cancelled) | — |
 | 5 · Deploy core | ⏳ Not started (needs approval) | — |
 | 6 · User testing | ⏳ Not started | — |
 | 7 · Stretch modes | ⏳ Not started | — |
+
+---
+
+## UI redesign · Apple × mission-control design system — 16 Dec 2026
+
+Visual/UX layer only. Gameplay, damage engine, Conquest rules and tests are unchanged.
+
+**Design system** (`app/globals.css`, Tailwind `components` layer): deep-space black, cool whites, one accent (#4da8ff);
+one translucent surface (single blur + hairline, no gradients/borders); mono telemetry labels; white capsule primary button;
+44 pt icon buttons; `gm-rise`/`gm-fade` motion with reduced-motion fallback; iOS-style switches and sliders.
+
+**New/changed:** `components/ui/Icon.tsx` (original monoline icon set, replaces all emoji/glyph buttons),
+`components/sandbox/PowerIcon.tsx` (six re-illustrated power icons, one light source), `components/ui/{Sheet,PlanetPicker,Telemetry,planets}`,
+`PowerDock` (single icon dock replaces the category toolbar; Forge sits at its end), `Tutorial` + `lib/tutorial.ts`
+(3 coach marks that advance when the player strikes / changes power), restyled home, HUD (top telemetry, right rail for
+camera/time, lower-left mission clock + last-impact coordinates on large screens), settings sheet (graphics moved here),
+Power Forge sheet, planet picker, mission briefing with mission path, results screens.
+Removed: `PowerToolbar.tsx`, persistent instruction line, "GFX" corner label, HOLD/cost badges, emoji.
+
+**Checks (real):** `npm test` 69/69 · typecheck clean · lint clean · build OK.
+
+**Browser checks (localhost):** desktop home, Free Destruction, laser selection (hint toast, aim/rotate toggle), settings
+sheet; phone emulation 375×812: mission briefing, Conquest HUD, a real tap spent ⚡20 and advanced the tutorial; tutorial
+step 1→2 advanced on a real tap, 2→3 on a real power change. Screenshots: `docs/ui-redesign-screens/`.
+
+**Issues found and fixed:** custom classes overrode Tailwind utilities (moved into `@layer components`); cramped mobile
+telemetry; active aim mode not highlighted. **Seen once, not fixed:** after a dev hot-reload the planet stayed blank until
+a normal reload (dev-only; a clean load always drew correctly).
+
+**Not verified:** real iPhone/Android device, VoiceOver, the planet picker and Forge sheets were not screenshot-checked
+this round, owner's visual approval.
 
 ---
 

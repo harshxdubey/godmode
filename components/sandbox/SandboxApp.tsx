@@ -18,8 +18,8 @@ import { QUALITY_PRESETS, setQuality, useQuality } from "@/lib/graphics";
 import { SandboxAudio } from "@/lib/sandboxAudio";
 import { updateSettings, useSandboxSettings } from "@/lib/sandboxSettings";
 import { planMeteorShower, validateAction, type PowerAction } from "@/sandbox/actions";
-import { dirToUv, targetFromLatLon, type Vec3 } from "@/sandbox/geo";
-import { SANDBOX_POWERS, freezeRadius, type PowerCategory, type SandboxPowerId } from "@/sandbox/registry";
+import { dirToUv, targetFromLatLon, uvToLatLon, type Vec3 } from "@/sandbox/geo";
+import { SANDBOX_POWERS, freezeRadius, type SandboxPowerId } from "@/sandbox/registry";
 import { PlanetDamage } from "@/sandbox/planetDamage";
 import { formatPopulation, initialSandboxState, sandboxReducer } from "@/sandbox/state";
 import { recordWin, useConquestProgress } from "@/lib/conquestProgress";
@@ -29,16 +29,20 @@ import {
 } from "@/sandbox/conquest";
 import { ConquestPanels, Lives } from "./ConquestPanels";
 import { DamageDebugPanel } from "./DamageDebugPanel";
+import { Icon } from "@/components/ui/Icon";
+import { PlanetPicker } from "@/components/ui/PlanetPicker";
+import { Meter, Readout, formatClock, formatCoord } from "@/components/ui/Telemetry";
+import { setTutorialDone, useTutorialDone } from "@/lib/tutorial";
 import { AiCommandPanel } from "./AiCommandPanel";
-import { PowerIcon } from "./PowerIcon";
-import { PowerToolbar } from "./PowerToolbar";
+import { PowerDock } from "./PowerDock";
 import { SettingsPanel } from "./SettingsPanel";
+import { Tutorial } from "./Tutorial";
 
 const SandboxStage = dynamic(() => import("./SandboxStage"), {
   ssr: false,
   loading: () => (
-    <div className="absolute inset-0 flex items-center justify-center text-[11px] uppercase tracking-[0.3em] text-slate-500">
-      Loading planet…
+    <div className="absolute inset-0 flex items-center justify-center">
+      <span className="gm-label gm-pulse">Acquiring target</span>
     </div>
   ),
 });
@@ -46,8 +50,6 @@ const SandboxStage = dynamic(() => import("./SandboxStage"), {
 const SPEEDS = [0.5, 1, 2] as const;
 const DESTROYED_OVERLAY_DELAY_MS = 4200;
 
-const hudBtn =
-  "pointer-events-auto flex h-10 min-w-10 items-center justify-center rounded-full border border-white/15 bg-black/45 px-3 text-sm text-slate-200 backdrop-blur-sm transition hover:border-white/40 active:scale-95";
 
 function newId() {
   return typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
@@ -72,7 +74,8 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
   const [confirmQuit, setConfirmQuit] = useState(false);
   const [selected, setSelected] = useState<SandboxPowerId>("asteroid");
   const [intensity, setIntensity] = useState(DEFAULT_INTENSITY);
-  const [openCategory, setOpenCategory] = useState<PowerCategory | null>("cosmic");
+  const [forgeOpen, setForgeOpen] = useState(false);
+  const tutorialDone = useTutorialDone();
   const [aimMode, setAimMode] = useState<"attack" | "rotate">("attack");
   const [paused, setPaused] = useState(false);
   const [speedIdx, setSpeedIdx] = useState(1);
@@ -209,7 +212,7 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
       if (c.status !== "playing") return "Press Begin to start the attempt.";
       const hold = SANDBOX_POWERS[a.power].interaction === "hold";
       const cost = hold ? 0 : energyCost(a.power, a.intensity); // the laser drains per second instead
-      if (!canAfford(c, hold ? laserCostPerSecond(a.intensity) * 0.25 : cost)) return `Not enough energy — ${SANDBOX_POWERS[a.power].name} needs ⚡${hold ? `${laserCostPerSecond(a.intensity)}/s` : cost}.`;
+      if (!canAfford(c, hold ? laserCostPerSecond(a.intensity) * 0.25 : cost)) return `Not enough energy — ${SANDBOX_POWERS[a.power].name} needs ${hold ? `${laserCostPerSecond(a.intensity)}/s` : cost}.`;
       const err = runAction(a);
       if (!err && cost > 0) cqDispatch({ type: "SPEND", amount: cost });
       return err;
@@ -256,7 +259,7 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
       if (isCq && c.status !== "playing") return say("Press Begin to start the attempt.");
       if (isCq && !canAfford(c, laserCostPerSecond(check.action.intensity) * 0.25)) {
         audio.ui("deny");
-        return say(`Not enough energy — the laser needs ⚡${laserCostPerSecond(check.action.intensity)}/s.`);
+        return say(`Not enough energy — the laser needs ${laserCostPerSecond(check.action.intensity)}/s.`);
       }
       const id = newId();
       const ok = api.laserStart({
@@ -368,7 +371,7 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
   const giveUp = () => {
     if (!confirmQuit) {
       setConfirmQuit(true);
-      return say("Tap ✕ again to give up this attempt (costs a life).");
+      return say("Tap the flag again to abandon — costs a life.");
     }
     setConfirmQuit(false);
     apiRef.current?.laserStop();
@@ -385,7 +388,10 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
     audio.ui("select");
     apiRef.current?.laserStop();
     setSelected(id);
-    if (p.interaction === "hold") setAimMode("attack");
+    if (p.interaction === "hold") {
+      setAimMode("attack");
+      say("Hold and drag across the planet to fire.");
+    }
   };
 
   const toggleQuality = () => {
@@ -396,7 +402,7 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
     apiRef.current = null;
     audio.stopAll();
     setQuality(quality === "high" ? "low" : "high");
-    say("Graphics changed — damage kept, active effects stopped.");
+    say("Graphics updated. Damage kept.");
   };
 
   // Dev-only debug hook used for automated browser checks (never in production builds).
@@ -449,21 +455,19 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
   }, [runAction]);
   const sceneStats = useCallback(() => apiRef.current?.stats() ?? null, []);
 
-  const costLabels = Object.fromEntries(
-    Object.values(SANDBOX_POWERS).map((p) => [p.id, p.interaction === "hold" ? `${laserCostPerSecond(intensity[p.id])}/s` : String(energyCost(p.id, intensity[p.id]))]),
-  ) as Record<SandboxPowerId, string>;
-
-  const integrityColor = sim.integrity > 60 ? "#4ade80" : sim.integrity > 25 ? "#fbbf24" : "#f87171";
   const level = intensity[selected];
-  const instruction = holdPower
-    ? aimMode === "attack"
-      ? "Hold and drag on Earth to fire · two fingers to zoom"
-      : "Rotate mode: drag to turn the planet · switch to ⌖ to fire"
-    : `${def.hint} · drag to rotate · pinch to zoom`;
+  const lastRegion = sim.regions.length ? sim.regions[sim.regions.length - 1] : null;
+  const lastHit = lastRegion ? uvToLatLon(lastRegion.target.uv) : null;
+  const integrityTone = sim.integrity > 50 ? "var(--gm-text)" : sim.integrity > 20 ? "var(--gm-warn)" : "var(--gm-alert)";
+  const cqDef = CONQUEST_LEVELS[cq.level];
+  const showTutorial = !tutorialDone && !debug && (!conquest || cq.status === "playing") && !sim.destroyed;
+  const selectedCost = holdPower ? laserCostPerSecond(level) : energyCost(selected, level);
+  const canPay = (id: SandboxPowerId) =>
+    cq.energy + 1e-9 >= (SANDBOX_POWERS[id].interaction === "hold" ? laserCostPerSecond(intensity[id]) * 0.25 : energyCost(id, intensity[id]));
 
   return (
-    <main className="fixed inset-0 overflow-hidden bg-[#02030a] text-slate-100" onPointerDownCapture={() => audio.unlock()}>
-      {/* The 3D canvas is the gameplay surface; the HUD floats above it. */}
+    <main className="gm-app fixed inset-0 overflow-hidden bg-[var(--gm-bg)] text-[var(--gm-text)]" onPointerDownCapture={() => audio.unlock()}>
+      {/* The planet is the interface. Everything else floats, small, at the edges. */}
       <div className="absolute inset-0">
         <SandboxStage
           key={quality}
@@ -486,84 +490,99 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
         </div>
       )}
 
-      {/* ---------- top HUD ---------- */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 px-3 pt-[max(10px,env(safe-area-inset-top))] sm:px-5">
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex items-center gap-1.5">
-            <Link href="/" className={hudBtn} aria-label="Home">⌂</Link>
-            <button type="button" className={hudBtn} onClick={() => setRecenterToken((t) => t + 1)} aria-label="Re-centre camera" title="Re-centre camera">◎</button>
-            <button type="button" className={hudBtn} onClick={() => setPaused((p) => !p)} aria-label={paused ? "Resume" : "Pause"} aria-pressed={paused}>
-              {paused ? "▶" : "❚❚"}
-            </button>
-            <button type="button" className={hudBtn} onClick={() => setSpeedIdx((i) => (i + 1) % SPEEDS.length)} aria-label={`Simulation speed ${SPEEDS[speedIdx]}x`}>
-              <span className="font-mono text-xs">{SPEEDS[speedIdx]}×</span>
-            </button>
-          </div>
-          <div className="relative flex items-center gap-1.5">
-            {!conquest && <button type="button" className={hudBtn} onClick={() => setPlanetMenu((m) => !m)} aria-expanded={planetMenu} aria-label="Choose planet">
-              <span className="mr-1 inline-block h-3 w-3 rounded-full bg-[radial-gradient(circle_at_35%_35%,#7cc4ff,#1d4e89_60%,#0b1a2e)]" />
-              <span className="hidden text-xs sm:inline">Earth</span>
-            </button>}
-            <button type="button" className={hudBtn} onClick={() => setSettingsOpen((o) => !o)} aria-expanded={settingsOpen} aria-label="Sound and effects settings">
-              {settings.muted ? "🔇" : "⚙"}
-            </button>
-            {conquest ? (
-              cq.status === "playing" && (
-                <button type="button" className={`${hudBtn} ${confirmQuit ? "border-rose-400 text-rose-200" : ""}`} onClick={giveUp} aria-label="Give up this attempt">✕</button>
-              )
-            ) : (
-              <button type="button" className={hudBtn} onClick={() => reset()} aria-label="Reset planet">↺</button>
-            )}
-            {planetMenu && (
-              <div className="pointer-events-auto absolute right-0 top-12 w-48 rounded-xl border border-white/15 bg-black/80 p-2 text-xs backdrop-blur-sm">
-                <div className="flex items-center justify-between rounded-lg bg-white/10 px-2 py-2">
-                  <span>Earth</span><span className="text-[#20BFFF]">●</span>
-                </div>
-                <p className="px-2 pt-2 text-[11px] text-slate-400">More planets are planned for a later phase.</p>
-              </div>
-            )}
-            {settingsOpen && <SettingsPanel settings={settings} quality={quality} onChange={updateSettings} onClose={() => setSettingsOpen(false)} />}
-          </div>
-        </div>
+      {/* ---------- top: navigation + vital telemetry ---------- */}
+      <header className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between gap-2 px-3 pt-[max(10px,env(safe-area-inset-top))] sm:px-6 sm:pt-5">
+        <Link href="/" className="gm-icon-btn gm-surface" aria-label="Home">
+          <Icon name="back" size={20} />
+        </Link>
 
-        {/* counters */}
-        {conquest && (
-          <div className="mt-2 flex items-center justify-center gap-3 text-[10px] uppercase tracking-[0.25em] text-slate-400">
-            <span className="text-[#20BFFF]">L{cq.level}</span>
-            <span className="hidden text-slate-300 sm:inline">{CONQUEST_LEVELS[cq.level].name}</span>
-            <Lives lives={cq.lives} />
-          </div>
-        )}
-        <div className="mt-2 flex items-center justify-center gap-5 text-[10px] uppercase tracking-[0.25em] text-slate-400">
-          <div className="w-32">
-            <div className="flex justify-between">
-              <span>Integrity</span>
-              <span className="font-mono tracking-normal text-slate-100">{Math.ceil(sim.integrity)}%</span>
-            </div>
-            <div className="mt-1 h-[3px] bg-white/10" role="progressbar" aria-label="Planet integrity" aria-valuenow={Math.round(sim.integrity * 10) / 10} aria-valuemin={0} aria-valuemax={100}>
-              <div className="h-full transition-all duration-500" style={{ width: `${sim.integrity}%`, background: integrityColor }} />
-            </div>
-          </div>
+        <div className="gm-fade flex min-w-0 items-start gap-4 pt-1 sm:gap-8" aria-label="Telemetry">
           {conquest && (
-            <div className="w-32">
-              <div className="flex justify-between">
-                <span>Energy</span>
-                <span className="font-mono tracking-normal text-sky-100">⚡{Math.floor(cq.energy)}</span>
-              </div>
-              <div className="mt-1 h-[3px] bg-white/10" role="progressbar" aria-label="Cosmic energy" aria-valuenow={Math.floor(cq.energy)} aria-valuemin={0} aria-valuemax={CONQUEST_LEVELS[cq.level].energy}>
-                <div className="h-full bg-[#20BFFF] shadow-[0_0_8px_#20BFFF] transition-all duration-300" style={{ width: `${(cq.energy / CONQUEST_LEVELS[cq.level].energy) * 100}%` }} />
-              </div>
+            <div className="hidden sm:block">
+              <div className="gm-label">Mission {String(cq.level).padStart(2, "0")}</div>
+              <div className="mt-1.5"><Lives lives={cq.lives} /></div>
             </div>
           )}
-          <div className={`text-right ${conquest ? "hidden sm:block" : ""}`}>
-            <div>Civilization</div>
-            <div className="font-mono text-[12px] tracking-normal text-slate-100" aria-label="Simulated population">{formatPopulation(sim.population)}</div>
+          <div className="w-[7.25rem] sm:w-32">
+            <div className="flex items-baseline justify-between">
+              <span className="gm-label">Integrity</span>
+              <span className="gm-value text-[12px]" style={{ color: integrityTone }}>{sim.integrity.toFixed(1)}</span>
+            </div>
+            <div className="mt-1.5"><Meter value={sim.integrity} label="Planet integrity" tone={integrityTone} /></div>
           </div>
+          {conquest ? (
+            <div className="w-[7.25rem] sm:w-32">
+              <div className="flex items-baseline justify-between">
+                <span className="gm-label">Energy</span>
+                <span className="gm-value text-[12px] text-[var(--gm-accent)]">{Math.floor(cq.energy)}</span>
+              </div>
+              <div className="mt-1.5"><Meter value={cq.energy} max={cqDef.energy} label="Cosmic energy" tone="var(--gm-accent)" /></div>
+            </div>
+          ) : (
+            <div className="w-[5.5rem] sm:w-28">
+              <div className="gm-label">Population</div>
+              <div className="gm-value mt-1 text-[12px]" aria-label="Simulated population">{formatPopulation(sim.population)}</div>
+            </div>
+          )}
         </div>
-        {paused && <p className="mt-2 text-center text-[10px] uppercase tracking-[0.3em] text-slate-400">Paused</p>}
+
+        <div className="flex items-center gap-1.5">
+          {!conquest && (
+            <button type="button" className="gm-icon-btn gm-surface hidden sm:inline-flex" onClick={() => setPlanetMenu(true)} aria-label="Planets">
+              <Icon name="planet" size={20} />
+            </button>
+          )}
+          <button type="button" className="gm-icon-btn gm-surface" onClick={() => setSettingsOpen(true)} aria-label="Settings">
+            <Icon name={settings.muted ? "mute" : "settings"} size={20} />
+          </button>
+        </div>
+      </header>
+      {conquest && (
+        <div className="pointer-events-none absolute inset-x-0 top-[max(62px,calc(env(safe-area-inset-top)+52px))] z-10 flex justify-center sm:hidden">
+          <Lives lives={cq.lives} />
+        </div>
+      )}
+
+      {/* ---------- right rail: time and camera ---------- */}
+      <div className="gm-surface pointer-events-auto absolute right-3 top-1/2 z-10 flex -translate-y-1/2 flex-col items-center gap-0.5 rounded-full p-1 sm:right-6">
+        <button type="button" className="gm-icon-btn" onClick={() => setRecenterToken((t) => t + 1)} aria-label="Re-centre camera" title="Re-centre">
+          <Icon name="recenter" size={20} />
+        </button>
+        <button type="button" className="gm-icon-btn" onClick={() => setPaused((p) => !p)} aria-label={paused ? "Resume" : "Pause"} title={paused ? "Resume" : "Pause"}>
+          <Icon name={paused ? "play" : "pause"} size={20} />
+        </button>
+        <button type="button" className="gm-icon-btn" onClick={() => setSpeedIdx((i) => (i + 1) % SPEEDS.length)} aria-label={`Simulation speed ${SPEEDS[speedIdx]}x`} title="Time scale">
+          <span className="gm-value text-[12px]">{SPEEDS[speedIdx]}×</span>
+        </button>
+        {conquest ? (
+          cq.status === "playing" && (
+            <button type="button" className={`gm-icon-btn ${confirmQuit ? "text-[var(--gm-alert)]" : ""}`} onClick={giveUp} aria-label="Abandon attempt" title="Abandon attempt">
+              <Icon name="flag" size={20} />
+            </button>
+          )
+        ) : (
+          <button type="button" className="gm-icon-btn" onClick={() => reset()} aria-label="Reset planet" title="Restore planet">
+            <Icon name="reset" size={20} />
+          </button>
+        )}
       </div>
 
-      {/* ---------- destroyed state ---------- */}
+      {/* ---------- lower left: mission telemetry (larger screens) ---------- */}
+      <div className="pointer-events-none absolute bottom-[max(24px,env(safe-area-inset-bottom))] left-6 z-10 hidden gap-7 lg:flex">
+        <MissionClock api={apiRef} paused={paused} />
+        <Readout label="Last impact" value={lastHit ? formatCoord(lastHit.lat, lastHit.lon) : "—"} />
+        <Readout label="Strikes" value={String(sim.impacts)} />
+      </div>
+
+      {paused && (
+        <div className="pointer-events-none absolute inset-x-0 top-[38%] z-10 text-center">
+          <span className="gm-label gm-pulse text-[11px] text-white/70">Paused</span>
+        </div>
+      )}
+
+      {showTutorial && <Tutorial strikes={sim.impacts + Math.floor(sim.sustainedSeconds)} selected={selected} />}
+
+      {/* ---------- results ---------- */}
       {conquest && (
         <ConquestPanels
           cq={cq}
@@ -579,94 +598,121 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
       )}
       {!conquest && showDestroyed && (
         <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center p-6">
-          <div className="pointer-events-auto rounded-2xl border border-rose-400/30 bg-black/60 px-6 py-5 text-center backdrop-blur-md">
-            <p className="text-[10px] uppercase tracking-[0.35em] text-rose-300">Planet destroyed</p>
-            <p className="mt-2 text-sm text-slate-300">Civilization 0 · {sim.impacts} impacts · {Math.round(sim.sustainedSeconds)} s of sustained fire</p>
-            <button type="button" onClick={() => reset()} className="mt-4 min-h-11 rounded-full border border-[#20BFFF] bg-[#20BFFF]/15 px-5 text-sm text-white transition hover:bg-[#20BFFF]/30">
-              ↺ Restore planet &amp; destroy again
+          <div className="gm-surface gm-rise pointer-events-auto w-full max-w-[340px] rounded-[28px] px-7 py-7 text-center">
+            <div className="gm-label text-[var(--gm-alert)]">Target destroyed</div>
+            <h2 className="mt-2 text-[26px] font-light tracking-tight text-white">Earth is gone.</h2>
+            <div className="mt-6 grid grid-cols-3 gap-2">
+              <Readout label="Strikes" value={String(sim.impacts)} />
+              <Readout label="Beam" value={`${Math.round(sim.sustainedSeconds)}`} unit="s" />
+              <Readout label="Life" value="0" />
+            </div>
+            <button type="button" onClick={() => reset()} className="gm-primary gm-focus mt-7 w-full">
+              <Icon name="reset" size={18} /> Restore planet
             </button>
           </div>
         </div>
       )}
 
-      {/* ---------- bottom: selected power + toolbar ---------- */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 px-3 pb-[max(10px,env(safe-area-inset-bottom))] sm:px-5">
-        <div className="mx-auto max-w-3xl">
-          <p className="mb-1.5 min-h-[1.25rem] text-center text-[11px] text-slate-300/90" aria-live="polite">
-            {toast ? toast.msg : <span className="text-slate-500">{instruction}</span>}
+      {/* ---------- bottom: power + dock (thumb zone) ---------- */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 px-3 pb-[max(12px,env(safe-area-inset-bottom))] sm:pb-6">
+        <div className="mx-auto flex max-w-xl flex-col items-center gap-2">
+          <p className="min-h-7 text-center" aria-live="polite">
+            {toast && (
+              <span key={toast.n} className="gm-surface gm-rise inline-block rounded-full px-4 py-1.5 text-[13px] text-white">
+                {toast.msg}
+              </span>
+            )}
           </p>
 
-          {openCategory !== "ai" && (
-            <div className="pointer-events-auto mb-2 flex items-center justify-center gap-2">
-              <div className={`flex items-center gap-2 rounded-full border bg-black/55 py-1 pl-1.5 pr-3 backdrop-blur-sm transition ${firing ? "border-[#ff2d6a] shadow-[0_0_16px_#ff2d6a66]" : "border-white/15"}`}>
-                <PowerIcon id={selected} className="h-6 w-6" />
-                <span className="text-xs text-slate-100">{def.name}</span>
-                {conquest && (
-                  <span className="font-mono text-[10px] text-sky-200">
-                    ⚡{holdPower ? `${laserCostPerSecond(level)}/s` : energyCost(selected, level)}
-                  </span>
-                )}
-                <span className="ml-1 flex items-center gap-1" role="group" aria-label="Intensity">
-                  {[1, 2, 3].map((n) => (
-                    <button
-                      key={n}
-                      type="button"
-                      onClick={() => {
-                        audio.ui("toggle");
-                        setIntensity((cur) => ({ ...cur, [selected]: n }));
-                      }}
-                      aria-label={`Intensity ${n}`}
-                      aria-pressed={level === n}
-                      className="flex h-9 w-7 items-end justify-center pb-1"
-                    >
-                      <span className={`block w-1.5 rounded-sm transition-all ${n <= level ? "bg-[#20BFFF]" : "bg-white/20"}`} style={{ height: 6 + n * 4 }} />
-                    </button>
-                  ))}
-                </span>
-              </div>
-              {holdPower && (
-                <div className="flex rounded-full border border-white/15 bg-black/55 p-0.5 text-[11px] backdrop-blur-sm" role="group" aria-label="Interaction mode">
-                  {(["attack", "rotate"] as const).map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => {
-                        audio.ui("toggle");
-                        apiRef.current?.laserStop();
-                        setAimMode(m);
-                      }}
-                      aria-pressed={aimMode === m}
-                      className={`min-h-8 rounded-full px-3 transition ${aimMode === m ? (m === "attack" ? "bg-[#ff2d6a]/25 text-white" : "bg-white/15 text-white") : "text-slate-400"}`}
-                    >
-                      {m === "attack" ? "⌖ Attack" : "⟲ Rotate"}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+          <div className={`gm-surface pointer-events-auto flex items-center gap-1 rounded-full py-1 pl-4 pr-1 transition-shadow ${firing ? "shadow-[0_0_0_1px_#ff3d71,0_0_24px_#ff3d7155]" : ""}`}>
+            <span className="text-[13px] font-medium text-white">{def.name}</span>
+            {conquest && (
+              <span className={`gm-value ml-2 flex items-center gap-0.5 text-[12px] ${canPay(selected) ? "text-[var(--gm-accent)]" : "text-[var(--gm-alert)]"}`}>
+                <Icon name="bolt" size={11} />
+                {selectedCost}
+                {holdPower && <span className="text-[10px] text-[var(--gm-faint)]">/s</span>}
+              </span>
+            )}
+            <span className="mx-2 h-4 w-px bg-white/12" />
+            <span className="flex items-center" role="group" aria-label="Intensity">
+              {[1, 2, 3].map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => {
+                    audio.ui("toggle");
+                    setIntensity((cur) => ({ ...cur, [selected]: n }));
+                  }}
+                  aria-label={`Intensity ${n}`}
+                  aria-pressed={level === n}
+                  className="flex h-10 w-7 items-center justify-center"
+                >
+                  <span
+                    className={`block w-[3px] rounded-full transition-all duration-300 ${n <= level ? "bg-white" : "bg-white/20"}`}
+                    style={{ height: 6 + n * 4 }}
+                  />
+                </button>
+              ))}
+            </span>
+            {holdPower && (
+              <>
+                <span className="mx-1 h-4 w-px bg-white/12" />
+                {(["attack", "rotate"] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => {
+                      audio.ui("toggle");
+                      apiRef.current?.laserStop();
+                      setAimMode(m);
+                    }}
+                    aria-pressed={aimMode === m}
+                    aria-label={m === "attack" ? "Aim mode: drag to fire" : "Rotate mode: drag to turn the planet"}
+                    title={m === "attack" ? "Aim" : "Rotate"}
+                    className={`gm-icon-btn h-10 w-10 ${aimMode === m ? "text-[var(--gm-accent)]" : "text-[var(--gm-faint)]"}`}
+                  >
+                    <Icon name={m === "attack" ? "target" : "orbit"} size={19} />
+                  </button>
+                ))}
+              </>
+            )}
+          </div>
 
-          {openCategory === "ai" && <AiCommandPanel onClose={() => setOpenCategory(null)} />}
-          <PowerToolbar
-            openCategory={openCategory}
-            onToggleCategory={(c) => {
-              audio.unlock();
-              audio.ui("toggle");
-              setOpenCategory((cur) => (cur === c ? null : c));
-            }}
+          <PowerDock
             selected={selected}
             onSelect={selectPower}
-            hidden={conquest ? ["ai"] : []}
-            costs={conquest ? costLabels : undefined}
-            affordable={conquest ? (id) => cq.energy + 1e-9 >= (SANDBOX_POWERS[id].interaction === "hold" ? laserCostPerSecond(intensity[id]) * 0.25 : energyCost(id, intensity[id])) : undefined}
+            affordable={conquest ? canPay : undefined}
+            onForge={conquest ? undefined : () => setForgeOpen(true)}
           />
-          <div className="mt-1 flex justify-end">
-            <button type="button" onClick={toggleQuality} className="pointer-events-auto min-h-[28px] text-[9px] uppercase tracking-[0.2em] text-slate-500 hover:text-slate-300">
-              GFX {quality}
-            </button>
-          </div>
         </div>
       </div>
+
+      {/* ---------- sheets ---------- */}
+      {planetMenu && <PlanetPicker onClose={() => setPlanetMenu(false)} />}
+      {forgeOpen && <AiCommandPanel onClose={() => setForgeOpen(false)} />}
+      {settingsOpen && (
+        <SettingsPanel
+          settings={settings}
+          quality={quality}
+          onChange={updateSettings}
+          onQuality={toggleQuality}
+          onTutorial={() => {
+            setSettingsOpen(false);
+            setTutorialDone(false);
+          }}
+          onClose={() => setSettingsOpen(false)}
+        />
+      )}
     </main>
   );
+}
+
+/** Mission elapsed time in simulation seconds (respects pause and time scale). Polled twice a second. */
+function MissionClock({ api, paused }: { api: React.RefObject<SandboxSceneApi | null>; paused: boolean }) {
+  const [t, setT] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => setT(api.current?.stats().simTime ?? 0), 500);
+    return () => clearInterval(id);
+  }, [api]);
+  return <Readout label={paused ? "Holding" : "Mission time"} value={formatClock(t)} />;
 }

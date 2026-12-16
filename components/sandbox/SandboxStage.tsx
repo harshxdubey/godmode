@@ -56,9 +56,9 @@ export default function SandboxStage({ quality, grid, timeScale, recenterToken, 
       onAim={onAim}
       spin={spin}
       fallback={
-        <div className="absolute inset-0 flex items-center justify-center p-8 text-center text-sm text-slate-300">
-          The Destruction Sandbox needs 3D graphics (WebGL), which this device or browser doesn’t provide.
-          Guardian vs CHAOS still works in 2D.
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-8 text-center">
+          <span className="gm-label">No 3D graphics</span>
+          <span className="max-w-xs text-[14px] text-[var(--gm-dim)]">GODMODE needs WebGL, which this browser or device does not provide.</span>
         </div>
       }
     >

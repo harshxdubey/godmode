@@ -116,8 +116,8 @@ function PlanetSceneInner({
         </Canvas>
       </div>
       {!textures && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-[11px] uppercase tracking-[0.3em] text-slate-500">
-          Loading planet…
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+          <span className="gm-label gm-pulse">Acquiring target</span>
         </div>
       )}
       {textures && textures.missing.length > 0 && (

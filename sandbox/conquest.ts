@@ -36,7 +36,7 @@ export const CONQUEST_LEVELS: Record<LevelId, LevelDef> = {
     name: "The First Collapse",
     planet: "earth",
     brief: "Destroy Earth before your cosmic energy runs out.",
-    tip: "Ice + heat = bonus damage. Freeze fresh craters, or rain fire on frozen ground.",
+    tip: "Ice and fire react. Freeze a fresh crater.",
     energy: 360,
     stars: { three: 0.3, two: 0.12 },
     available: true,

@@ -58,7 +58,120 @@ body {
   .planet-hit, .planet-spin { animation: none; }
 }
 
-@keyframes fadeIn {
-  from { opacity: 0; transform: translateY(6px) scale(0.98); }
+/* ============================================================
+   GODMODE design system — "Less interface. More universe."
+   Deep space black, cool whites, hairline surfaces, one restrained accent.
+   ============================================================ */
+:root {
+  --gm-bg: #010205;
+  --gm-text: #eef2f8;
+  --gm-dim: rgb(238 242 248 / 0.62);
+  --gm-faint: rgb(238 242 248 / 0.36);
+  --gm-hair: rgb(255 255 255 / 0.1);
+  --gm-surface: rgb(12 14 20 / 0.58);
+  --gm-accent: #4da8ff;
+  --gm-warn: #ffb44d;
+  --gm-alert: #ff5c5c;
+  --gm-ease: cubic-bezier(0.22, 0.8, 0.24, 1);
+}
+
+@layer components {
+/* translucent floating surface: one blur, one hairline, no gradients */
+.gm-surface {
+  background: var(--gm-surface);
+  -webkit-backdrop-filter: blur(24px) saturate(150%);
+  backdrop-filter: blur(24px) saturate(150%);
+  box-shadow: inset 0 0 0 0.5px var(--gm-hair), 0 10px 40px rgb(0 0 0 / 0.35);
+}
+
+/* telemetry typography */
+.gm-label {
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--gm-faint);
+}
+.gm-value {
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  color: var(--gm-text);
+}
+
+/* round icon button (44pt touch target) */
+.gm-icon-btn {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  width: 44px;
+  border-radius: 9999px;
+  color: var(--gm-text);
+  transition: transform 0.2s var(--gm-ease), background-color 0.2s, color 0.2s;
+  -webkit-tap-highlight-color: transparent;
+}
+.gm-icon-btn:hover { background-color: rgb(255 255 255 / 0.08); }
+.gm-icon-btn:active { transform: scale(0.92); }
+.gm-icon-btn[aria-pressed="true"] { color: var(--gm-accent); }
+.gm-icon-btn:focus-visible, .gm-focus:focus-visible { outline: 2px solid var(--gm-accent); outline-offset: 2px; }
+
+/* primary action: a quiet white capsule */
+.gm-primary {
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 9999px;
+  background: var(--gm-text);
+  color: #05070c;
+  padding: 0 28px;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  transition: transform 0.2s var(--gm-ease), background-color 0.2s;
+}
+.gm-primary:hover { background: #fff; }
+.gm-primary:active { transform: scale(0.97); }
+.gm-secondary {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 9999px;
+  padding: 0 20px;
+  font-size: 14px;
+  color: var(--gm-dim);
+  transition: color 0.2s, background-color 0.2s;
+}
+.gm-secondary:hover { color: var(--gm-text); background: rgb(255 255 255 / 0.06); }
+
+}
+
+/* motion */
+@keyframes gm-rise {
+  from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: none; }
+}
+@keyframes gm-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes gm-pulse { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
+.gm-rise { animation: gm-rise 0.55s var(--gm-ease) both; }
+.gm-fade { animation: gm-fade 0.8s var(--gm-ease) both; }
+.gm-pulse { animation: gm-pulse 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .gm-rise, .gm-fade, .gm-pulse { animation: none; }
+}
+
+/* Native-app feel on phones: no text selection or callouts on game controls */
+.gm-app { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
+
+@layer components {
+/* range input: thin track, white thumb */
+.gm-range { -webkit-appearance: none; appearance: none; height: 28px; background: transparent; }
+.gm-range::-webkit-slider-runnable-track { height: 3px; border-radius: 9999px; background: rgb(255 255 255 / 0.18); }
+.gm-range::-moz-range-track { height: 3px; border-radius: 9999px; background: rgb(255 255 255 / 0.18); }
+.gm-range::-webkit-slider-thumb { -webkit-appearance: none; margin-top: -10.5px; height: 24px; width: 24px; border-radius: 9999px; background: #fff; box-shadow: 0 2px 8px rgb(0 0 0 / 0.4); }
+.gm-range::-moz-range-thumb { height: 24px; width: 24px; border: 0; border-radius: 9999px; background: #fff; }
 }

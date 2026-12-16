@@ -20,6 +20,7 @@ Starfield: procedural (Drei `<Stars>`), no external asset.
   (mostly 2019 estimates). Converted by `scripts/build-geo.py` into `sandbox/geo/worldGrid.ts`
   (0.5° country grid); the original file is not shipped.
 
-## Voices on the ground
-- Spoken cries use the player's own device voices through the browser's Web Speech API. No recordings
-  are shipped and nothing is AI-generated. City sounds (crowd, horns, sirens) are synthesised live.
+## City sounds and news sting
+- Car horns, fire-brigade sirens and air horns, police sirens, car alarms, crowd roar and the "breaking news" sting are
+  all synthesised live with the Web Audio API. No recordings, no speech, nothing AI-generated. (Spoken voices were
+  removed on 16 Dec 2026 at the owner's request.)

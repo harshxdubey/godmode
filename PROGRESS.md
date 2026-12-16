@@ -13,11 +13,28 @@ Only real, observed evidence goes here. Nothing in this file is simulated.
 | UI redesign · "Less interface. More universe." | ✅ Deployed on owner approval (16 Dec) | 16 Dec 2026 |
 | Phone sound fix + deep planetary deformation | ✅ Deployed (auto-deploy rule) | 16 Dec 2026 |
 | Real-world population + regional voices | ✅ Deployed (auto-deploy rule) | 16 Dec 2026 |
+| Voices replaced by havoc sounds + news sting | ✅ Deployed (auto-deploy rule) | 16 Dec 2026 |
 | Conquest L2–L3 + planetary defences | ⏳ Waits for owner's Level 1 playtest | — |
 | 4 · Runtime AI (Gemini) — defence choice, Power Forge | ⏳ Later (old CHAOS opponent plan cancelled) | — |
 | 5 · Deploy core | ⏳ Not started (needs approval) | — |
 | 6 · User testing | ⏳ Not started | — |
 | 7 · Stretch modes | ⏳ Not started | — |
+
+---
+
+## Voices removed → havoc sounds + breaking-news sting — 16 Dec 2026
+
+**Owner request:** no people shouting ("bachao" etc.); instead car honking, fire brigade, the sounds of havoc, and a
+news-reporting sound.
+
+**Done:** `lib/worldVoices.ts` deleted (no speech at all). After a strike on populated land: crowd roar, region-style car
+horns (dense in South Asia/Africa/SE Asia), a fire-brigade truck (mechanical wind-up siren + air-horn blasts), a police
+siren (US wail or European hi-lo), car alarms on bigger hits. Strikes killing ≥ 2 M people play a synthesised
+"breaking news" sting (riser, brass-like chord stabs, timpani roll, teletype ticker), at most every 25 s. Setting
+renamed "City sounds and news". Region → traffic style now in `lib/regionSounds.ts`.
+
+**Checks (real):** tests 76/76, typecheck, lint, build. Dev browser: ocean strike → no city sounds; India strike →
+havoc + fire truck + news played; speechSynthesis never speaking; no errors. I cannot hear the mix — owner to judge.
 
 ---
 

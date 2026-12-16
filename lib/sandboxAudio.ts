@@ -220,31 +220,31 @@ export class SandboxAudio {
   // ---------------- building blocks ----------------
 
   private cityUntil = 0;
+  private newsAt = -1e9;
+  /** How many havoc / news cues actually played (dev checks). */
+  played = { havoc: 0, fireTrucks: 0, news: 0 };
 
   /**
-   * Ground-level chaos after a strike on a populated place (all synthesised, no recordings):
-   * a crowd roar plus the traffic of that region — dense car horns, US wail sirens, European hi-lo
-   * sirens. `amount` 0–1 scales loudness with the number of people hit.
+   * The sound of havoc after a strike on a populated place (all synthesised, no speech, no recordings):
+   * crowd roar, the region's street traffic (dense car horns / US sirens / European hi-lo), fire-brigade
+   * trucks with air horns, car alarms. `amount` 0–1 scales with the number of people hit.
    */
   city(style: CityStyle, amount: number) {
     const c = this.ctx;
     if (!c || !this.master || this.paused) return;
-    const a = Math.max(0.15, Math.min(1, amount));
+    const a = Math.max(0.2, Math.min(1, amount));
     const t = c.currentTime + 0.05;
     const fresh = t > this.cityUntil;
     if (fresh) {
-      // crowd: a low roar and a higher, vowel-like "aah" band swelling and fading
-      this.noiseSweep(t, 3.2, 380, 620, 0.09 * a, "bandpass", 0.8, true);
-      this.noiseSweep(t + 0.15, 2.6, 1150, 1500, 0.05 * a, "bandpass", 5, true);
-      this.noiseSweep(t + 0.4, 2.2, 900, 1300, 0.04 * a, "bandpass", 6, true);
-      this.cityUntil = t + 2.6;
+      this.noiseSweep(t, 3.2, 380, 620, 0.07 * a, "bandpass", 0.8, true); // distant crowd roar
+      this.cityUntil = t + 3;
     }
-    const horns = style === "horns" ? (fresh ? 7 : 3) : fresh ? 2 : 1;
+    const horns = style === "horns" ? (fresh ? 8 : 3) : fresh ? 3 : 1;
     for (let i = 0; i < horns; i++) {
-      const at = t + 0.2 + Math.random() * 2.2;
+      const at = t + 0.2 + Math.random() * 2.4;
       const f = 360 + Math.random() * 160;
-      const len = style === "horns" && Math.random() < 0.5 ? 0.12 : 0.25 + Math.random() * 0.45;
-      const beeps = style === "horns" && Math.random() < 0.45 ? 2 : 1;
+      const len = Math.random() < 0.5 ? 0.12 : 0.25 + Math.random() * 0.5;
+      const beeps = Math.random() < 0.4 ? 2 + Math.floor(Math.random() * 2) : 1;
       for (let b = 0; b < beeps; b++) {
         const tb = at + b * (len + 0.08);
         this.tone("square", f, f, tb, len, 0.028 * a, 1700);
@@ -252,9 +252,76 @@ export class SandboxAudio {
       }
     }
     if (!fresh) return;
-    if (style === "us") this.siren(t + 0.3, "wail", a);
-    else if (style === "eu" || style === "generic") this.siren(t + 0.3, "hilo", a);
-    else this.siren(t + 0.8, "hilo", a * 0.6);
+    this.played.havoc++;
+    this.played.fireTrucks++;
+    this.fireTruck(t + 0.5 + Math.random() * 0.6, a);
+    if (style === "us") this.siren(t + 0.2, "wail", a * 0.8);
+    else this.siren(t + 0.3, "hilo", a * (style === "horns" ? 0.6 : 0.8));
+    if (amount > 0.3) this.carAlarm(t + 0.3 + Math.random(), a * 0.7);
+  }
+
+  /** Fire brigade: a slow mechanical siren that winds up and down, plus deep air-horn blasts. */
+  private fireTruck(t: number, a: number) {
+    const c = this.ctx!;
+    const o = c.createOscillator();
+    o.type = "sawtooth";
+    o.frequency.setValueAtTime(220, t);
+    o.frequency.exponentialRampToValueAtTime(880, t + 1.6);
+    o.frequency.exponentialRampToValueAtTime(520, t + 2.8);
+    o.frequency.exponentialRampToValueAtTime(900, t + 4.2);
+    o.frequency.exponentialRampToValueAtTime(300, t + 5.5);
+    const f = c.createBiquadFilter();
+    f.type = "lowpass";
+    f.frequency.value = 1500;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.035 * a, t + 0.8);
+    g.gain.linearRampToValueAtTime(0.03 * a, t + 4.5);
+    g.gain.linearRampToValueAtTime(0, t + 5.5);
+    o.connect(f).connect(g).connect(this.master!);
+    o.start(t);
+    o.stop(t + 5.6);
+    for (const [dt, len] of [[1.2, 0.45], [1.75, 0.45], [2.3, 0.9]]) {
+      this.tone("sawtooth", 155, 150, t + dt, len, 0.04 * a, 900); // air horn chord
+      this.tone("sawtooth", 196, 190, t + dt, len, 0.03 * a, 900);
+      this.tone("sawtooth", 233, 228, t + dt, len, 0.025 * a, 900);
+    }
+  }
+
+  /** A car alarm whooping up and down. */
+  private carAlarm(t: number, a: number) {
+    for (let k = 0; k < 6; k++) this.tone("square", 900, 1700, t + k * 0.36, 0.3, 0.016 * a, 2400);
+    for (let k = 0; k < 8; k++) this.tone("square", 1300, 1300, t + 2.2 + k * 0.16, 0.08, 0.016 * a, 2400);
+  }
+
+  /**
+   * "Breaking news" sting for a major disaster (no speech): a riser, brass-like chord stabs over a timpani roll,
+   * then a teletype ticker. Plays at most every 25 s.
+   */
+  news() {
+    const c = this.ctx;
+    if (!c || !this.master || this.paused) return;
+    const t = c.currentTime + 0.4;
+    if (t - this.newsAt < 25) return;
+    this.newsAt = t;
+    this.played.news++;
+    this.noiseSweep(t, 0.9, 300, 4000, 0.05, "bandpass", 1.5, true); // whoosh riser
+    const stab = (at: number, notes: number[], len: number, peak: number) => {
+      for (const n of notes) {
+        this.tone("sawtooth", n, n, at, len, peak, 2600);
+        this.tone("sawtooth", n * 1.004, n * 1.004, at, len, peak * 0.7, 2600); // slight detune = brass section
+      }
+    };
+    stab(t + 0.9, [196, 247, 294, 392], 0.22, 0.03); // G
+    stab(t + 1.15, [196, 247, 294, 392], 0.22, 0.03);
+    stab(t + 1.45, [220, 277, 330, 440], 0.3, 0.032); // A
+    stab(t + 1.9, [233, 294, 349, 466], 1.4, 0.034); // B♭ held — the "headline" chord
+    for (let k = 0; k < 10; k++) this.tone("sine", 90, 60, t + 0.9 + k * 0.1, 0.18, 0.05 * (0.5 + k / 20), 400); // timpani roll
+    this.boom(t + 1.9, 0.6, 1.2, 1.4);
+    for (let k = 0; k < 22; k++) {
+      const at = t + 3.1 + k * 0.085 + (k % 4 === 3 ? 0.06 : 0); // teletype ticker
+      this.noiseSweep(at, 0.03, 3000, 3200, 0.03, "bandpass", 3);
+    }
   }
 
   private siren(t: number, kind: "wail" | "hilo", a: number) {

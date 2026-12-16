@@ -22,7 +22,7 @@ import { dirToUv, targetFromLatLon, uvToLatLon, type Vec3 } from "@/sandbox/geo"
 import { SANDBOX_POWERS, freezeRadius, type SandboxPowerId } from "@/sandbox/registry";
 import { PlanetDamage } from "@/sandbox/planetDamage";
 import { PopulationGrid, countryInfo } from "@/sandbox/geo/population";
-import { WorldVoices, voiceProfileFor } from "@/lib/worldVoices";
+import { cityStyleFor } from "@/lib/regionSounds";
 import { formatPopulation, initialSandboxState, sandboxReducer } from "@/sandbox/state";
 import { recordWin, useConquestProgress } from "@/lib/conquestProgress";
 import {
@@ -95,7 +95,6 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
   const [grid] = useState(() => new PlanetDamage());
   // Real-world people on the surface (country borders + population estimates); owned here like the damage grid.
   const [people] = useState(() => new PopulationGrid());
-  const [voices] = useState(() => new WorldVoices());
   const [strikeInfo, setStrikeInfo] = useState<{ name: string; killed: number; left: number; n: number } | null>(null);
   const strikeReport = useRef({ country: 0, killed: 0, t: 0 });
   const [debug, setDebug] = useState(false);
@@ -103,15 +102,15 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
   const apiRef = useRef<SandboxSceneApi | null>(null);
   const destroyTriggered = useRef(false);
   // latest values for stable callbacks (updated after render, read only in handlers)
-  const live = useRef({ selected, intensity, destroyed: false, integrity: 100, cq, conquest });
+  const live = useRef({ selected, intensity, destroyed: false, integrity: 100, cq, conquest, citySounds: true });
 
   const def = SANDBOX_POWERS[selected];
   const holdPower = def.interaction === "hold";
   const timeScale = paused ? 0 : SPEEDS[speedIdx];
 
   useEffect(() => {
-    live.current = { selected, intensity, destroyed: sim.destroyed, integrity: sim.integrity, cq, conquest };
-  }, [selected, intensity, sim.destroyed, sim.integrity, cq, conquest]);
+    live.current = { selected, intensity, destroyed: sim.destroyed, integrity: sim.integrity, cq, conquest, citySounds: settings.citySounds };
+  }, [selected, intensity, sim.destroyed, sim.integrity, cq, conquest, settings.citySounds]);
 
   const say = useCallback((msg: string) => setToast((t) => ({ msg, n: (t?.n ?? 0) + 1 })), []);
 
@@ -163,15 +162,13 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
       rep.t = now;
       const info = countryInfo(r.country)!;
       setStrikeInfo((cur) => ({ name: info.name, killed: rep.killed, left: people.remaining(r.country), n: (cur?.n ?? 0) + 1 }));
-      if (r.killed >= 1000) {
-        const profile = voiceProfileFor(info.iso, info.continent);
-        const amount = Math.min(1, Math.max(0, (Math.log10(r.killed) - 3) / 5)); // 1 thousand → 0, 100 million → 1
-        audio.city(profile.city, amount);
-        voices.cry(profile, amount);
+      if (r.killed >= 1000 && live.current.citySounds) {
+        audio.city(cityStyleFor(info.iso, info.continent), Math.min(1, Math.max(0, (Math.log10(r.killed) - 3) / 5))); // 1 K → 0, 100 M → 1
+        if (r.killed >= 2_000_000) audio.news(); // a major disaster makes the news
       }
       return r.killed;
     },
-    [people, voices, audio],
+    [people, audio],
   );
 
   // ---------- the single execution path for every power ----------
@@ -373,8 +370,7 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
 
   useEffect(() => {
     audio.setVolume(settings.volume, settings.muted);
-    voices.configure(settings.voices && !settings.muted, settings.volume);
-  }, [audio, voices, settings.volume, settings.muted, settings.voices]);
+  }, [audio, settings.volume, settings.muted]);
 
   useEffect(() => {
     apiRef.current?.setFxSettings({ shake: settings.shake, flash: settings.flash });
@@ -384,9 +380,8 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
     audio.setPaused(paused);
     if (paused) {
       apiRef.current?.laserStop(); // the laser never keeps firing through a pause
-      voices.stop();
     }
-  }, [audio, voices, paused]);
+  }, [audio, paused]);
 
   useEffect(() => () => audio.dispose(), [audio]);
 
@@ -394,7 +389,6 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
   const reset = (silent = false) => {
     apiRef.current?.reset();
     audio.stopAll();
-    voices.stop();
     people.reset();
     strikeReport.current = { country: 0, killed: 0, t: 0 };
     setStrikeInfo(null);
@@ -482,7 +476,7 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
         const dir = apiRef.current?.facing(dLat, dLon);
         return dir ? { dir, uv: dirToUv(dir) } : null;
       },
-      audio: () => ({ state: audio.state, loops: audio.activeLoops }),
+      audio: () => ({ state: audio.state, loops: audio.activeLoops, played: { ...audio.played } }),
       /** Same validated path the future AI will use. */
       act: (input: unknown) => {
         const c = validateAction(input, { destroyed: sim.destroyed });
@@ -491,17 +485,13 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
       conquest: () => live.current.cq,
       people: () => ({ alive: people.alive }),
       strike: () => strikeInfo,
-      voiceLang: (iso: string, continent: string) => voices.resolvedLang(voiceProfileFor(iso, continent)),
     };
-  }, [sim, audio, tryRun, grid, people, voices, strikeInfo]);
+  }, [sim, audio, tryRun, grid, people, strikeInfo]);
 
   // Sound on phones: iOS only lets audio start from touchend / click / key events (not pointerdown),
   // and a home-screen web app returning from the background needs its audio resumed.
   useEffect(() => {
-    const unlock = () => {
-      audio.unlock();
-      voices.prime();
-    };
+    const unlock = () => audio.unlock();
     const opts = { capture: true, passive: true } as const;
     const events = ["touchend", "click", "keydown"] as const;
     events.forEach((e) => document.addEventListener(e, unlock, opts));
@@ -511,7 +501,7 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
       events.forEach((e) => document.removeEventListener(e, unlock, opts));
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [audio, voices]);
+  }, [audio]);
 
   // Debug panel: only with ?debug=1 in the address bar. Never part of the default player UI.
   useEffect(() => {

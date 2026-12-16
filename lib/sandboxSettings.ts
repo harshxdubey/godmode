@@ -8,10 +8,10 @@ export interface SandboxSettings {
   shake: number; // 0–1 camera shake strength
   flash: number; // 0–1 flash brightness
   bloom: boolean; // High quality only
-  voices: boolean; // people crying out in their language after strikes on populated places
+  citySounds: boolean; // horns, sirens, fire brigade, car alarms and the breaking-news sting after strikes on people
 }
 
-export const DEFAULT_SETTINGS: SandboxSettings = { muted: false, volume: 0.7, shake: 1, flash: 1, bloom: true, voices: true };
+export const DEFAULT_SETTINGS: SandboxSettings = { muted: false, volume: 0.7, shake: 1, flash: 1, bloom: true, citySounds: true };
 
 const KEY = "godmode:sandbox-settings";
 const listeners = new Set<() => void>();
@@ -37,7 +37,7 @@ function read(): SandboxSettings {
       shake: clamp01(p.shake, DEFAULT_SETTINGS.shake),
       flash: clamp01(p.flash, DEFAULT_SETTINGS.flash),
       bloom: typeof p.bloom === "boolean" ? p.bloom : DEFAULT_SETTINGS.bloom,
-      voices: typeof p.voices === "boolean" ? p.voices : DEFAULT_SETTINGS.voices,
+      citySounds: typeof p.citySounds === "boolean" ? p.citySounds : DEFAULT_SETTINGS.citySounds,
     };
   } catch {
     cache = DEFAULT_SETTINGS;

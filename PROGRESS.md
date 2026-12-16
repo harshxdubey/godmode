@@ -35,6 +35,8 @@ renamed "City sounds and news". Region → traffic style now in `lib/regionSound
 
 **Checks (real):** tests 76/76, typecheck, lint, build. Dev browser: ocean strike → no city sounds; India strike →
 havoc + fire truck + news played; speechSynthesis never speaking; no errors. I cannot hear the mix — owner to judge.
+**Deployed:** `godmode-p79s6hq28-harsh-43bb.vercel.app` → https://godmode-livid.vercel.app. Live real tap: "UNITED STATES OF
+AMERICA −4.3 M", no console errors.
 
 ---
 

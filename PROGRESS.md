@@ -43,6 +43,10 @@ Browser (desktop, localhost): 60 fps with deep wounds on screen; screenshots `do
 Issues found and fixed during tuning: blown-out white core, four-leaf outflow shape (4-direction sampling), outflow skipped
 outside already-damaged pixels, ocean misdetected as land, over-busy rock strata.
 
+**Deployed:** `godmode-jeeocrgbp-harsh-43bb.vercel.app` → https://godmode-livid.vercel.app. Live: `/`, `/sandbox`, `/conquest`
+→ 200; six real taps on one ocean spot dug a deep crater with molten interior and a foaming water ring; integrity 100 → 76;
+no console errors. Screenshot `docs/deep-damage-screens/3-live-six-taps-ocean.jpg`.
+
 **Not verified:** sound on a real iPhone (cannot test here), phone GPU performance with the extra outflow sampling.
 
 ---

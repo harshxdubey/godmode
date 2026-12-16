@@ -41,6 +41,8 @@ mixed powers win. Population losses are unchanged (they come from the real popul
 is now dark seawater with faint foam; no sea glint inside holes.
 
 **Checks (real):** tests 76/76 (hard-coded old numbers in 9 tests updated to the new values), typecheck, lint, build.
+**Deployed:** `godmode-dujm1mvc2-harsh-43bb.vercel.app` → https://godmode-livid.vercel.app. Live real tap: integrity
+100 → 98.7 after one asteroid (was → 96), "MALI −5.1 M · 14.5 M left", no console errors.
 
 ---
 

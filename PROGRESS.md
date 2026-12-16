@@ -47,7 +47,9 @@ outside already-damaged pixels, ocean misdetected as land, over-busy rock strata
 → 200; six real taps on one ocean spot dug a deep crater with molten interior and a foaming water ring; integrity 100 → 76;
 no console errors. Screenshot `docs/deep-damage-screens/3-live-six-taps-ocean.jpg`.
 
-**Not verified:** sound on a real iPhone (cannot test here), phone GPU performance with the extra outflow sampling.
+**Owner confirmed (16 Dec 2026):** sound now works on his phone (home-screen web app).
+
+**Not verified:** phone GPU performance with the extra outflow sampling.
 
 ---
 

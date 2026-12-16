@@ -12,7 +12,7 @@
   - The page asks iOS for "playback" audio so it isn't silenced by the switch.
   - A silent sound plays inside the first tap; older iPhones get a silent keep-alive.
   - Sound resumes when the app comes back to the front.
-- **Not yet confirmed on a real iPhone.**
+- **Confirmed by the owner: sound now works on his phone.**
 
 **Deeper destruction**
 - **Depth limit:** wounds can now go 0.30 of the planet's radius deep (was 0.085), down to the core.

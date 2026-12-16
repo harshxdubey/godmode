@@ -64,6 +64,9 @@ export function SettingsPanel({ settings, quality, onChange, onQuality, onTutori
           <Switch label="Sound" on={!settings.muted} onToggle={() => onChange({ muted: !settings.muted })} />
         </Row>
         <Slider label="Volume" value={settings.volume} onChange={(v) => onChange({ volume: v })} />
+        <Row label="Voices on the ground">
+          <Switch label="Voices on the ground" on={settings.voices} disabled={settings.muted} onToggle={() => onChange({ voices: !settings.voices })} />
+        </Row>
         <Slider label="Camera shake" value={settings.shake} onChange={(v) => onChange({ shake: v })} />
         <Slider label="Flashes" value={settings.flash} onChange={(v) => onChange({ flash: v })} />
         <Row label="Graphics">

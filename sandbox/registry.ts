@@ -7,6 +7,8 @@
 // { power, target, intensity, duration } objects that are validated against this table — it can
 // never generate or run code.
 
+import { WORLD_POPULATION } from "./geo/worldGrid";
+
 export type SandboxPowerId = "asteroid" | "meteor_shower" | "laser" | "freeze" | "black_hole" | "core_meltdown";
 
 export type PowerCategory = "cosmic" | "energy" | "destructive" | "defensive" | "ai";
@@ -230,6 +232,7 @@ export function freezeRadius(intensity: number): number {
   return SANDBOX_POWERS.freeze.craterRadius * (0.75 + 0.25 * intensity);
 }
 
-export const START_POPULATION = 8_100_000_000;
+/** Real starting population: sum of Natural Earth country estimates (see sandbox/geo/worldGrid.ts). */
+export const START_POPULATION = WORLD_POPULATION;
 /** Most damage-region records kept in state (visual scars persist separately). */
 export const MAX_REGION_RECORDS = 300;

@@ -21,6 +21,8 @@ import { planMeteorShower, validateAction, type PowerAction } from "@/sandbox/ac
 import { dirToUv, targetFromLatLon, uvToLatLon, type Vec3 } from "@/sandbox/geo";
 import { SANDBOX_POWERS, freezeRadius, type SandboxPowerId } from "@/sandbox/registry";
 import { PlanetDamage } from "@/sandbox/planetDamage";
+import { PopulationGrid, countryInfo } from "@/sandbox/geo/population";
+import { WorldVoices, voiceProfileFor } from "@/lib/worldVoices";
 import { formatPopulation, initialSandboxState, sandboxReducer } from "@/sandbox/state";
 import { recordWin, useConquestProgress } from "@/lib/conquestProgress";
 import {
@@ -91,6 +93,11 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
   const [audio] = useState(() => new SandboxAudio());
   // Canonical permanent planet damage: owned here (not by the 3D stage) so it survives quality changes.
   const [grid] = useState(() => new PlanetDamage());
+  // Real-world people on the surface (country borders + population estimates); owned here like the damage grid.
+  const [people] = useState(() => new PopulationGrid());
+  const [voices] = useState(() => new WorldVoices());
+  const [strikeInfo, setStrikeInfo] = useState<{ name: string; killed: number; left: number; n: number } | null>(null);
+  const strikeReport = useRef({ country: 0, killed: 0, t: 0 });
   const [debug, setDebug] = useState(false);
   const [spin, setSpin] = useState(true);
   const apiRef = useRef<SandboxSceneApi | null>(null);
@@ -107,6 +114,13 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
   }, [selected, intensity, sim.destroyed, sim.integrity, cq, conquest]);
 
   const say = useCallback((msg: string) => setToast((t) => ({ msg, n: (t?.n ?? 0) + 1 })), []);
+
+  // the struck-country readout fades a few seconds after the last strike
+  useEffect(() => {
+    if (!strikeInfo) return;
+    const t = setTimeout(() => setStrikeInfo(null), 4500);
+    return () => clearTimeout(t);
+  }, [strikeInfo]);
 
   useEffect(() => {
     if (!toast) return;
@@ -130,15 +144,50 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
 
   const onFx = useCallback((e: FxEvent) => audio.cue(e), [audio]);
 
+  /**
+   * Kill the real people under a strike (proportional to the area and severity), then let the place be
+   * heard: that region's traffic and crowd, and people crying out in its language. Returns people killed.
+   */
+  const strikePeople = useCallback(
+    (dir: Vec3, radius: number, severity: number): number => {
+      if (live.current.destroyed) return 0;
+      const r = people.strike(dir, radius, severity);
+      if (!r.country || r.killed <= 0) return r.killed;
+      const now = performance.now();
+      const rep = strikeReport.current;
+      if (rep.country === r.country && now - rep.t < 3000) rep.killed += r.countryKilled;
+      else {
+        rep.country = r.country;
+        rep.killed = r.countryKilled;
+      }
+      rep.t = now;
+      const info = countryInfo(r.country)!;
+      setStrikeInfo((cur) => ({ name: info.name, killed: rep.killed, left: people.remaining(r.country), n: (cur?.n ?? 0) + 1 }));
+      if (r.killed >= 1000) {
+        const profile = voiceProfileFor(info.iso, info.continent);
+        const amount = Math.min(1, Math.max(0, (Math.log10(r.killed) - 3) / 5)); // 1 thousand → 0, 100 million → 1
+        audio.city(profile.city, amount);
+        voices.cry(profile, amount);
+      }
+      return r.killed;
+    },
+    [people, voices, audio],
+  );
+
   // ---------- the single execution path for every power ----------
   const sustain = useCallback(
     (id: string, power: SandboxPowerId, level: number) => (seconds: number, dir: Vec3) => {
       const api = apiRef.current;
       if (!api) return;
       const uv = dirToUv(dir);
+      // people under the beam / black hole / meltdown, per second of simulation time
+      const f = 0.7 + 0.3 * level;
+      const [radius, perSecond] =
+        power === "laser" ? [SANDBOX_POWERS.laser.craterRadius * f * 1.5, 0.5] : power === "black_hole" ? [0.35, 0.1 * f] : [0.6, 0.04 * f];
+      const killed = strikePeople(dir, radius, 1 - Math.pow(1 - perSecond, seconds));
       dispatch({
         type: "SUSTAINED", id, power, seconds, intensity: level,
-        target: { dir, uv }, surface: api.classifySurface(uv), at: api.stats().simTime,
+        target: { dir, uv }, surface: api.classifySurface(uv), at: api.stats().simTime, killed,
       });
       // Conquest: the laser pays per second of fire; it cuts out when the energy is gone.
       const { conquest: isCq, cq: c } = live.current;
@@ -151,7 +200,7 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
         }
       }
     },
-    [],
+    [strikePeople],
   );
 
   const runAction = useCallback(
@@ -165,25 +214,29 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
       switch (a.power) {
         case "asteroid": {
           const surface = api.classifySurface(uv);
-          const ok = api.launchAsteroid(id, dir, p.craterRadius * (0.7 + 0.15 * a.intensity), () =>
-            dispatch({ type: "IMPACT", id, power: "asteroid", target: a.target, surface, at: at(), intensity: a.intensity }),
-          );
+          const r = p.craterRadius * (0.7 + 0.15 * a.intensity);
+          const ok = api.launchAsteroid(id, dir, r, () => {
+            const killed = strikePeople(dir, r, Math.min(0.9, 0.55 + 0.1 * a.intensity)); // the crater and its blast ring
+            dispatch({ type: "IMPACT", id, power: "asteroid", target: a.target, surface, at: at(), intensity: a.intensity, killed });
+          });
           return ok ? null : "Too many asteroids in flight — wait a moment.";
         }
         case "meteor_shower": {
           const plan = planMeteorShower(a.target, a.intensity, Math.floor(Math.random() * 2 ** 31));
           api.launchShower(id, plan, p.craterRadius, (i) => {
             const m = plan[i];
+            const killed = strikePeople(m.target.dir, p.craterRadius, 0.35 + 0.1 * a.intensity);
             dispatch({
               type: "IMPACT", id: `${id}-${i}`, power: "meteor_shower", target: m.target,
-              surface: api.classifySurface(m.target.uv), at: at(), intensity: a.intensity,
+              surface: api.classifySurface(m.target.uv), at: at(), intensity: a.intensity, killed,
             });
           });
           return null;
         }
         case "freeze": {
           api.freeze(dir, freezeRadius(a.intensity));
-          dispatch({ type: "IMPACT", id, power: "freeze", target: a.target, surface: api.classifySurface(uv), at: at(), intensity: a.intensity });
+          const killed = strikePeople(dir, freezeRadius(a.intensity), 0.15 + 0.05 * a.intensity); // flash-frozen
+          dispatch({ type: "IMPACT", id, power: "freeze", target: a.target, surface: api.classifySurface(uv), at: at(), intensity: a.intensity, killed });
           return null;
         }
         case "black_hole":
@@ -201,7 +254,7 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
         }
       }
     },
-    [sustain],
+    [sustain, strikePeople],
   );
 
   /** Conquest gate in front of runAction: the attempt must be running and the power affordable. */
@@ -320,7 +373,8 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
 
   useEffect(() => {
     audio.setVolume(settings.volume, settings.muted);
-  }, [audio, settings.volume, settings.muted]);
+    voices.configure(settings.voices && !settings.muted, settings.volume);
+  }, [audio, voices, settings.volume, settings.muted, settings.voices]);
 
   useEffect(() => {
     apiRef.current?.setFxSettings({ shake: settings.shake, flash: settings.flash });
@@ -328,8 +382,11 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
 
   useEffect(() => {
     audio.setPaused(paused);
-    if (paused) apiRef.current?.laserStop(); // the laser never keeps firing through a pause
-  }, [audio, paused]);
+    if (paused) {
+      apiRef.current?.laserStop(); // the laser never keeps firing through a pause
+      voices.stop();
+    }
+  }, [audio, voices, paused]);
 
   useEffect(() => () => audio.dispose(), [audio]);
 
@@ -337,6 +394,10 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
   const reset = (silent = false) => {
     apiRef.current?.reset();
     audio.stopAll();
+    voices.stop();
+    people.reset();
+    strikeReport.current = { country: 0, killed: 0, t: 0 };
+    setStrikeInfo(null);
     dispatch({ type: "RESET" });
     destroyTriggered.current = false;
     setShowDestroyed(false);
@@ -428,13 +489,19 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
         return c.ok ? (tryRun(c.action) ?? "ok") : c.error;
       },
       conquest: () => live.current.cq,
+      people: () => ({ alive: people.alive }),
+      strike: () => strikeInfo,
+      voiceLang: (iso: string, continent: string) => voices.resolvedLang(voiceProfileFor(iso, continent)),
     };
-  }, [sim, audio, tryRun, grid]);
+  }, [sim, audio, tryRun, grid, people, voices, strikeInfo]);
 
   // Sound on phones: iOS only lets audio start from touchend / click / key events (not pointerdown),
   // and a home-screen web app returning from the background needs its audio resumed.
   useEffect(() => {
-    const unlock = () => audio.unlock();
+    const unlock = () => {
+      audio.unlock();
+      voices.prime();
+    };
     const opts = { capture: true, passive: true } as const;
     const events = ["touchend", "click", "keydown"] as const;
     events.forEach((e) => document.addEventListener(e, unlock, opts));
@@ -444,7 +511,7 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
       events.forEach((e) => document.removeEventListener(e, unlock, opts));
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [audio]);
+  }, [audio, voices]);
 
   // Debug panel: only with ?debug=1 in the address bar. Never part of the default player UI.
   useEffect(() => {
@@ -555,6 +622,21 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
       {conquest && (
         <div className="pointer-events-none absolute inset-x-0 top-[max(62px,calc(env(safe-area-inset-top)+52px))] z-10 flex justify-center sm:hidden">
           <Lives lives={cq.lives} />
+        </div>
+      )}
+
+      {/* struck country: real people lost there, and how many remain */}
+      {strikeInfo && (
+        <div
+          key={strikeInfo.name}
+          className="gm-fade pointer-events-none absolute inset-x-0 top-[max(84px,calc(env(safe-area-inset-top)+74px))] z-10 flex justify-center sm:top-[92px]"
+          aria-live="polite"
+        >
+          <div className="flex items-baseline gap-3 text-center">
+            <span className="gm-label text-white/80">{strikeInfo.name}</span>
+            <span className="gm-value text-[12px] text-[var(--gm-alert)]">−{formatPopulation(strikeInfo.killed)}</span>
+            <span className="gm-value text-[11px] text-[var(--gm-faint)]">{formatPopulation(strikeInfo.left)} left</span>
+          </div>
         </div>
       )}
 

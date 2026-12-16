@@ -12,11 +12,42 @@ Only real, observed evidence goes here. Nothing in this file is simulated.
 | Direction change · Guardian removed, Free Destruction + Conquest L1 | ✅ Deployed on owner approval (16 Dec) | 16 Dec 2026 |
 | UI redesign · "Less interface. More universe." | ✅ Deployed on owner approval (16 Dec) | 16 Dec 2026 |
 | Phone sound fix + deep planetary deformation | ✅ Deployed (auto-deploy rule) | 16 Dec 2026 |
+| Real-world population + regional voices | ✅ Deployed (auto-deploy rule) | 16 Dec 2026 |
 | Conquest L2–L3 + planetary defences | ⏳ Waits for owner's Level 1 playtest | — |
 | 4 · Runtime AI (Gemini) — defence choice, Power Forge | ⏳ Later (old CHAOS opponent plan cancelled) | — |
 | 5 · Deploy core | ⏳ Not started (needs approval) | — |
 | 6 · User testing | ⏳ Not started | — |
 | 7 · Stretch modes | ⏳ Not started | — |
+
+---
+
+## Real-world population + regional voices — 16 Dec 2026
+
+**Owner request:** realistic regional sound (India: horns + Hindi; USA: English cries; Australia: Australian accent;
+Africa: African language; Philippines: Filipino) and real population loss — hitting India removes a proportional share of
+India's real population.
+
+**Data (owner approved the download):** Natural Earth 1:110m countries (public domain, 820 KB) → `scripts/build-geo.py`
+→ `sandbox/geo/worldGrid.ts` (0.5° country grid, 12 KB encoded, 177 countries). World start = 7,654,092,021 (sum of
+`POP_EST`, mostly 2019). Population is spread evenly over each country's land (area-weighted) — not city-accurate.
+
+**Population model** (`sandbox/geo/population.ts`): each strike removes a share of the people under it (full in the inner
+half, fading to 0 at 1.6× radius); per-country remaining tracked; reducer uses the real `killed` count; reset restores.
+Measured (intensity 2 asteroid): India −190.1 M (14 %), USA −15.3 M (4.6 %), Australia −1.4 M (5.7 %); HUD total
+equals grid total. A first tuning killed 672 M Indians with one hit (kill zone reached beyond the visible crater) — fixed.
+
+**Sound:** synthesised city layer per region (crowd roar + dense dual-note car horns / US wail siren / European hi-lo
+siren) and spoken cries via the device's Web Speech voices in 30 language profiles mapped by country (Hindi, US/AU/UK
+English, Filipino, Swahili, Zulu, Amharic, Mandarin, Japanese, Spanish, Portuguese, French, Arabic, Russian…).
+Missing languages fall back to a phonetically close voice or are skipped. New setting: "Voices on the ground".
+On this Mac (180 voices): India → hi-IN, USA → en-US, Australia → en-AU, Philippines/Kenya → id-ID fallback,
+Nigeria → en-ZA fallback.
+
+**Checks (real):** tests 76/76 (5 new: country lookup India/USA/Australia/Philippines/Nigeria/ocean, proportional loss,
+reset), typecheck, lint, build. Browser HUD shows "COUNTRY −killed · remaining left".
+
+**Not verified:** which voices the owner's iPhone has (Filipino/Swahili usually missing → fallback), how the voices sound on
+the phone, that speech works in the home-screen app.
 
 ---
 

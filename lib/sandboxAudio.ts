@@ -8,6 +8,9 @@ import type { FxEvent } from "@/components/scene/effects/EffectsEngine";
 
 type Loop = { stop: () => void };
 
+/** Regional traffic character for ground-level city sounds. */
+export type CityStyle = "horns" | "us" | "eu" | "generic";
+
 /** iPhone / iPad (iPadOS reports itself as a Mac with touch). */
 function isAppleTouch(): boolean {
   return /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.userAgent.includes("Macintosh") && navigator.maxTouchPoints > 1);
@@ -215,6 +218,70 @@ export class SandboxAudio {
   }
 
   // ---------------- building blocks ----------------
+
+  private cityUntil = 0;
+
+  /**
+   * Ground-level chaos after a strike on a populated place (all synthesised, no recordings):
+   * a crowd roar plus the traffic of that region — dense car horns, US wail sirens, European hi-lo
+   * sirens. `amount` 0–1 scales loudness with the number of people hit.
+   */
+  city(style: CityStyle, amount: number) {
+    const c = this.ctx;
+    if (!c || !this.master || this.paused) return;
+    const a = Math.max(0.15, Math.min(1, amount));
+    const t = c.currentTime + 0.05;
+    const fresh = t > this.cityUntil;
+    if (fresh) {
+      // crowd: a low roar and a higher, vowel-like "aah" band swelling and fading
+      this.noiseSweep(t, 3.2, 380, 620, 0.09 * a, "bandpass", 0.8, true);
+      this.noiseSweep(t + 0.15, 2.6, 1150, 1500, 0.05 * a, "bandpass", 5, true);
+      this.noiseSweep(t + 0.4, 2.2, 900, 1300, 0.04 * a, "bandpass", 6, true);
+      this.cityUntil = t + 2.6;
+    }
+    const horns = style === "horns" ? (fresh ? 7 : 3) : fresh ? 2 : 1;
+    for (let i = 0; i < horns; i++) {
+      const at = t + 0.2 + Math.random() * 2.2;
+      const f = 360 + Math.random() * 160;
+      const len = style === "horns" && Math.random() < 0.5 ? 0.12 : 0.25 + Math.random() * 0.45;
+      const beeps = style === "horns" && Math.random() < 0.45 ? 2 : 1;
+      for (let b = 0; b < beeps; b++) {
+        const tb = at + b * (len + 0.08);
+        this.tone("square", f, f, tb, len, 0.028 * a, 1700);
+        this.tone("square", f * 1.26, f * 1.26, tb, len, 0.022 * a, 1700); // dual-note car horn
+      }
+    }
+    if (!fresh) return;
+    if (style === "us") this.siren(t + 0.3, "wail", a);
+    else if (style === "eu" || style === "generic") this.siren(t + 0.3, "hilo", a);
+    else this.siren(t + 0.8, "hilo", a * 0.6);
+  }
+
+  private siren(t: number, kind: "wail" | "hilo", a: number) {
+    const c = this.ctx!;
+    const o = c.createOscillator();
+    o.type = kind === "wail" ? "sawtooth" : "square";
+    const f = c.createBiquadFilter();
+    f.type = "lowpass";
+    f.frequency.value = 1800;
+    const g = c.createGain();
+    const dur = 2.6;
+    if (kind === "wail") {
+      o.frequency.setValueAtTime(620, t);
+      o.frequency.linearRampToValueAtTime(1350, t + 1.1);
+      o.frequency.linearRampToValueAtTime(700, t + 2.2);
+      o.frequency.linearRampToValueAtTime(1100, t + dur);
+    } else {
+      for (let k = 0; k < 5; k++) o.frequency.setValueAtTime(k % 2 ? 622 : 466, t + k * 0.52);
+    }
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.03 * a, t + 0.3);
+    g.gain.linearRampToValueAtTime(0.03 * a, t + dur - 0.6);
+    g.gain.linearRampToValueAtTime(0, t + dur); // fades as if passing into the distance
+    o.connect(f).connect(g).connect(this.master!);
+    o.start(t);
+    o.stop(t + dur + 0.05);
+  }
 
   private applyGain() {
     if (!this.master || !this.ctx) return;

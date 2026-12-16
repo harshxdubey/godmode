@@ -59,6 +59,8 @@ export type SandboxAction =
       surface: SurfaceKind;
       at: number;
       intensity?: number;
+      /** Real people killed, from the population grid (sandbox/geo/population.ts). */
+      killed?: number;
     }
   | {
       type: "SUSTAINED";
@@ -69,6 +71,8 @@ export type SandboxAction =
       at: number;
       seconds: number;
       intensity?: number;
+      /** Real people killed, from the population grid (sandbox/geo/population.ts). */
+      killed?: number;
     }
   | { type: "RESET" };
 
@@ -107,11 +111,16 @@ function validIntensity(power: SandboxPowerId, intensity: number | undefined): n
   return intensity;
 }
 
-/** Apply integrity / population loss and the destroyed transition. */
-function applyLoss(state: SandboxState, integrityLoss: number, popFraction: number, at: number) {
+/**
+ * Apply integrity / population loss and the destroyed transition. When the action carries `killed`
+ * (real people under the strike, from the population grid) that number is used; otherwise the
+ * registry's global fraction (older callers, tests).
+ */
+function applyLoss(state: SandboxState, integrityLoss: number, popFraction: number, at: number, killed?: number) {
   const integrity = Math.max(0, precise(state.integrity - integrityLoss));
   const destroyed = integrity <= 0;
-  const population = destroyed ? 0 : Math.max(0, state.population - Math.round(state.population * popFraction));
+  const lost = typeof killed === "number" && Number.isFinite(killed) && killed >= 0 ? Math.round(killed) : Math.round(state.population * popFraction);
+  const population = destroyed ? 0 : Math.max(0, state.population - lost);
   const destroyedAt = state.destroyedAt ?? (destroyed ? at : null);
   return { integrity, destroyed, population, destroyedAt };
 }
@@ -172,7 +181,7 @@ export function sandboxReducer(state: SandboxState, action: SandboxAction): Sand
         return { ...state, impacts: state.impacts + 1, lastError: null };
       }
 
-      const loss = applyLoss(state, def.integrityDamage * f + bonus, def.populationLoss[action.surface] * f, action.at);
+      const loss = applyLoss(state, def.integrityDamage * f + bonus, def.populationLoss[action.surface] * f, action.at, action.killed);
       const region: DamageRegion = { id: action.id, power: action.power, target: action.target, surface: action.surface, radius, at: action.at };
       return {
         ...state,
@@ -199,7 +208,7 @@ export function sandboxReducer(state: SandboxState, action: SandboxAction): Sand
 
       const f = intensityFactor(intensity);
       const popFraction = 1 - Math.pow(1 - def.populationLoss[action.surface] * f, action.seconds);
-      const loss = applyLoss(state, def.integrityDamage * f * action.seconds, popFraction, action.at);
+      const loss = applyLoss(state, def.integrityDamage * f * action.seconds, popFraction, action.at, action.killed);
 
       // One region record per sustained effect id (updated in place) keeps records bounded.
       const region: DamageRegion = { id: action.id, power: action.power, target: action.target, surface: action.surface, radius: def.craterRadius, at: action.at };
@@ -227,5 +236,5 @@ export function formatPopulation(n: number): string {
   if (n >= 1e9) return `${(n / 1e9).toFixed(2)} B`;
   if (n >= 1e6) return `${(n / 1e6).toFixed(1)} M`;
   if (n >= 1e3) return `${(n / 1e3).toFixed(1)} K`;
-  return String(n);
+  return String(Math.round(n));
 }

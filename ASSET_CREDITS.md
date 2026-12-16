@@ -12,3 +12,14 @@ A row applies only once that file is present in `public/textures/`. Until then t
 procedurally generated placeholder textures (`components/scene/textures.ts`) and says so on screen.
 
 Starfield: procedural (Drei `<Stars>`), no external asset.
+
+## Country borders and population (added 16 Dec 2026)
+- **Natural Earth** 1:110m Admin 0 – Countries (`ne_110m_admin_0_countries.geojson`), public domain.
+  Made with Natural Earth. Free vector and raster map data @ naturalearthdata.com.
+  Source: github.com/nvkelso/natural-earth-vector. Population figures are Natural Earth's `POP_EST`
+  (mostly 2019 estimates). Converted by `scripts/build-geo.py` into `sandbox/geo/worldGrid.ts`
+  (0.5° country grid); the original file is not shipped.
+
+## Voices on the ground
+- Spoken cries use the player's own device voices through the browser's Web Speech API. No recordings
+  are shipped and nothing is AI-generated. City sounds (crowd, horns, sirens) are synthesised live.

@@ -431,6 +431,21 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
     };
   }, [sim, audio, tryRun, grid]);
 
+  // Sound on phones: iOS only lets audio start from touchend / click / key events (not pointerdown),
+  // and a home-screen web app returning from the background needs its audio resumed.
+  useEffect(() => {
+    const unlock = () => audio.unlock();
+    const opts = { capture: true, passive: true } as const;
+    const events = ["touchend", "click", "keydown"] as const;
+    events.forEach((e) => document.addEventListener(e, unlock, opts));
+    const onVisible = () => document.visibilityState === "visible" && audio.wake();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      events.forEach((e) => document.removeEventListener(e, unlock, opts));
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [audio]);
+
   // Debug panel: only with ?debug=1 in the address bar. Never part of the default player UI.
   useEffect(() => {
     const t = setTimeout(() => setDebug(new URLSearchParams(window.location.search).get("debug") === "1"), 0);

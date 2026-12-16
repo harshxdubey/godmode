@@ -88,7 +88,7 @@ export class MeltdownFx {
         for (const w of this.walkers) {
           w.add(this.tmp.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(0.16)).normalize();
           if (w.angleTo(this.dir) > melt.w) dirInCap(this.dir, Math.max(0.2, Math.min(melt.w, Math.PI)), w);
-          fx.damage.addFractures([w.x, w.y, w.z], 0.2, 0.3 * (0.7 + 0.3 * o.intensity), 0.004);
+          fx.damage.addFractures([w.x, w.y, w.z], 0.2, 0.3 * (0.7 + 0.3 * o.intensity), 0.012);
         }
         if (this.walkers.length < 8 && melt.w > 1) this.walkers.push(dirInCap(this.dir, Math.min(melt.w, Math.PI), new THREE.Vector3()));
       }

@@ -1,12 +1,39 @@
 // Procedural sound for the Destruction Sandbox — 100% original, synthesised live with the Web Audio
 // API (oscillators + generated noise). No sound files, no third-party assets.
 //
-// Mobile rules: the AudioContext is created only inside a user gesture (unlock()). Loops (laser,
+// Mobile rules: the AudioContext is created only inside a user gesture (unlock(), see its iPhone notes). Loops (laser,
 // black hole, meltdown) are tracked and stopped by stopAll() on reset; pause suspends the context.
 
 import type { FxEvent } from "@/components/scene/effects/EffectsEngine";
 
 type Loop = { stop: () => void };
+
+/** iPhone / iPad (iPadOS reports itself as a Mac with touch). */
+function isAppleTouch(): boolean {
+  return /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.userAgent.includes("Macintosh") && navigator.maxTouchPoints > 1);
+}
+
+/** A short silent 16-bit mono WAV, generated in memory (no audio files shipped). */
+function silentWav(seconds: number): Blob {
+  const rate = 8000;
+  const n = Math.round(rate * seconds);
+  const buf = new ArrayBuffer(44 + n * 2);
+  const v = new DataView(buf);
+  const str = (o: number, t: string) => [...t].forEach((ch, i) => v.setUint8(o + i, ch.charCodeAt(0)));
+  str(0, "RIFF");
+  v.setUint32(4, 36 + n * 2, true);
+  str(8, "WAVEfmt ");
+  v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true);
+  v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true);
+  v.setUint32(28, rate * 2, true);
+  v.setUint16(32, 2, true);
+  v.setUint16(34, 16, true);
+  str(36, "data");
+  v.setUint32(40, n * 2, true);
+  return new Blob([buf], { type: "audio/wav" });
+}
 
 export class SandboxAudio {
   private ctx: AudioContext | null = null;
@@ -17,6 +44,8 @@ export class SandboxAudio {
   private volume = 0.7;
   private muted = false;
   private paused = false;
+  private primed = false;
+  private keepAlive: HTMLAudioElement | null = null;
 
   get ready() {
     return !!this.ctx && this.ctx.state !== "closed";
@@ -28,9 +57,23 @@ export class SandboxAudio {
     return [...this.loops.keys()];
   }
 
-  /** Call from a user gesture (pointerdown / click). Safe to call repeatedly. */
+  /**
+   * Call from a user gesture (touchend / click / keydown — iOS does NOT accept pointerdown).
+   * Safe to call repeatedly. Handles three iPhone traps:
+   *  1. the ring/silent switch mutes Web Audio unless the page asks for "playback" audio;
+   *  2. a sound must actually start inside the first gesture (older iOS);
+   *  3. a home-screen web app returning from the background leaves the context "interrupted".
+   */
   unlock() {
     if (typeof window === "undefined") return;
+    const nav = navigator as Navigator & { audioSession?: { type: string } };
+    if (nav.audioSession && nav.audioSession.type !== "playback") {
+      try {
+        nav.audioSession.type = "playback"; // Safari 16.4+: play even with the silent switch on
+      } catch {
+        /* unsupported value */
+      }
+    }
     if (!this.ctx) {
       const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!Ctor) return;
@@ -41,7 +84,38 @@ export class SandboxAudio {
       this.noise = this.makeNoise(2);
       this.startAmbience();
     }
-    if (this.ctx.state === "suspended" && !this.paused) void this.ctx.resume();
+    if ((this.ctx.state as string) !== "running" && !this.paused) this.ctx.resume().catch(() => {});
+    if (!this.primed) {
+      // start one silent sample inside the gesture: this is what actually unlocks output on older iOS
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.ctx.createBuffer(1, 1, 22050);
+      src.connect(this.ctx.destination);
+      src.start(0);
+      this.primed = true;
+    }
+    if (!nav.audioSession && !this.keepAlive && isAppleTouch()) this.startKeepAlive();
+  }
+
+  /** Back from the background (home-screen app): resume an existing context; never creates one. */
+  wake() {
+    if (this.ctx && (this.ctx.state as string) !== "running" && !this.paused) this.ctx.resume().catch(() => {});
+  }
+
+  /**
+   * iOS before 16.4 has no audioSession API. A looping, silent HTML <audio> element switches the page
+   * to the "playback" category, so Web Audio is heard even with the silent switch on.
+   */
+  private startKeepAlive() {
+    try {
+      const el = document.createElement("audio");
+      el.setAttribute("playsinline", "");
+      el.loop = true;
+      el.src = URL.createObjectURL(silentWav(0.5));
+      void el.play().catch(() => {});
+      this.keepAlive = el;
+    } catch {
+      /* best effort */
+    }
   }
 
   setVolume(v: number, muted: boolean) {
@@ -53,8 +127,8 @@ export class SandboxAudio {
   setPaused(p: boolean) {
     this.paused = p;
     if (!this.ctx) return;
-    if (p) void this.ctx.suspend();
-    else void this.ctx.resume();
+    if (p) this.ctx.suspend().catch(() => {});
+    else this.ctx.resume().catch(() => {});
   }
 
   /** Stop every effect loop (reset). Ambience keeps playing. */
@@ -66,6 +140,8 @@ export class SandboxAudio {
   dispose() {
     this.stopAll();
     this.ambience?.stop();
+    this.keepAlive?.pause();
+    this.keepAlive = null;
     void this.ctx?.close();
     this.ctx = null;
   }

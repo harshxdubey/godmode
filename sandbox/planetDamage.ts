@@ -18,9 +18,12 @@ import type { Vec3 } from "./geo";
 
 export const DAMAGE_W = 512;
 export const DAMAGE_H = 256;
-/** Maximum crater depth (planet radii). Holes open through the crust near this depth. */
-export const MAX_DEPTH = 0.085;
-export const MAX_RIM = 0.014;
+/**
+ * Maximum wound depth (planet radii). Deep enough to dig through crust and mantle to the glowing core:
+ * crust < CRUST_DEPTH < upper mantle < 0.33·MAX < lower mantle < 0.63·MAX < outer core < 0.87·MAX < inner core.
+ */
+export const MAX_DEPTH = 0.3;
+export const MAX_RIM = 0.02;
 /** Depth at which the crust is removed and the mantle shows. */
 export const CRUST_DEPTH = 0.035;
 
@@ -322,7 +325,8 @@ export class PlanetDamage {
   private writeCell(i: number) {
     const o = i * 4;
     const hv = this.height[i];
-    this.bytes[o] = Math.round(128 + (hv < 0 ? (hv / MAX_DEPTH) * 128 : (hv / MAX_RIM) * 127));
+    // depth is stored with a square-root curve: fine precision for shallow craters, range for deep shafts
+    this.bytes[o] = Math.round(128 + (hv < 0 ? -Math.sqrt(Math.min(1, -hv / MAX_DEPTH)) * 128 : (hv / MAX_RIM) * 127));
     this.bytes[o + 1] = Math.round(clamp01(this.char[i]) * 255);
     this.bytes[o + 2] = Math.round(clamp01(this.fracture[i]) * 255);
     this.bytes[o + 3] = Math.round(clamp01(this.ice[i]) * 255);

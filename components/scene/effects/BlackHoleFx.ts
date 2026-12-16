@@ -184,9 +184,10 @@ export class BlackHoleFx {
       if (this.burnClock > 0.4) {
         // tidal erosion of the facing side: permanent, cumulative; deep enough → crust torn away
         fx.damage.addErosion(
-          [subDir[0] + rand(-0.12, 0.12), subDir[1] + rand(-0.12, 0.12), subDir[2] + rand(-0.12, 0.12)],
-          0.3,
-          0.011 * (0.7 + 0.3 * o.intensity) * this.burnClock,
+          [subDir[0] + rand(-0.06, 0.06), subDir[1] + rand(-0.06, 0.06), subDir[2] + rand(-0.06, 0.06)],
+          0.28,
+          // a full-length black hole scoops a basin down through the mantle to the core
+          0.03 * (0.7 + 0.3 * o.intensity) * this.burnClock,
         );
         this.burnClock = 0;
         fx.damage.addBurn(subDir, 0.05, fx.simTime, 0.7, 10);

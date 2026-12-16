@@ -11,11 +11,39 @@ Only real, observed evidence goes here. Nothing in this file is simulated.
 | 3C · Real-time persistent planetary destruction | ✅ Committed (tag `phase-3c`) and deployed (owner's auto-deploy rule); awaiting visual approval | 16 Dec 2026 |
 | Direction change · Guardian removed, Free Destruction + Conquest L1 | ✅ Deployed on owner approval (16 Dec) | 16 Dec 2026 |
 | UI redesign · "Less interface. More universe." | ✅ Deployed on owner approval (16 Dec) | 16 Dec 2026 |
+| Phone sound fix + deep planetary deformation | ✅ Deployed (auto-deploy rule) | 16 Dec 2026 |
 | Conquest L2–L3 + planetary defences | ⏳ Waits for owner's Level 1 playtest | — |
 | 4 · Runtime AI (Gemini) — defence choice, Power Forge | ⏳ Later (old CHAOS opponent plan cancelled) | — |
 | 5 · Deploy core | ⏳ Not started (needs approval) | — |
 | 6 · User testing | ⏳ Not started | — |
 | 7 · Stretch modes | ⏳ Not started | — |
+
+---
+
+## Phone sound fix + deep planetary deformation — 16 Dec 2026
+
+**Owner report:** no sound on the phone (saved as a home-screen web app); damage too small — wants deep deformation,
+laser that drills deeper over time, black holes that deform a lot, visible core, lava/water flowing out.
+
+**Sound (cause found in code, fix not yet verified on a real iPhone):** audio was unlocked only on `pointerdown`, which iOS
+does not accept for starting audio; iPhone's silent switch mutes Web Audio; a home-screen app returning from background
+leaves audio "interrupted". Fix in `lib/sandboxAudio.ts` + `SandboxApp`: unlock on touchend/click/keydown, request
+`navigator.audioSession.type = "playback"` (Safari 16.4+), start a silent sample inside the first gesture, silent looping
+`<audio>` keep-alive on older iOS, resume on return to foreground (`wake()`, never creates audio outside a gesture).
+
+**Deformation:** `MAX_DEPTH` 0.085 → 0.30 R with square-root depth encoding (precision for shallow craters).
+Layers by depth: crust → upper mantle → glowing lower mantle → molten outer core → inner core with convection cells.
+Laser held on one spot drills ~0.05 R/s at intensity 3 (measured 0.047, 0.099, 0.151, 0.203, 0.245, 0.298 R after 1–6 s)
+and widens into a funnel. Black hole erosion ~2.7× deeper and more concentrated. Asteroid crater depth ~2×.
+Outflow around deep wounds (8-direction sampling, irregular reach): lava rivers creeping outward over land on cooled basalt;
+on ocean, seawater foams and drains into the wound with steam. Gameplay numbers (integrity, energy) unchanged.
+
+**Checks (real):** tests 71/71 (2 new: core depth reached and capped; square-root byte encoding), typecheck, lint, build.
+Browser (desktop, localhost): 60 fps with deep wounds on screen; screenshots `docs/deep-damage-screens/`.
+Issues found and fixed during tuning: blown-out white core, four-leaf outflow shape (4-direction sampling), outflow skipped
+outside already-damaged pixels, ocean misdetected as land, over-busy rock strata.
+
+**Not verified:** sound on a real iPhone (cannot test here), phone GPU performance with the extra outflow sampling.
 
 ---
 

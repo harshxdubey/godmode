@@ -200,3 +200,28 @@ describe("DamageField on the canonical grid", () => {
     f.dispose();
   });
 });
+
+describe("deep wounds (core exposure)", () => {
+  it("repeated drilling in one place reaches the core depth and never goes past it", () => {
+    const g = new PlanetDamage();
+    const dir: [number, number, number] = [0, 0, 1];
+    for (let i = 0; i < 40; i++) g.trench(dir, dir, 0.03, 0.01);
+    const h = g.sample(dir).height;
+    expect(h).toBeCloseTo(-MAX_DEPTH, 5);
+    expect(-h).toBeGreaterThan(CRUST_DEPTH * 5); // well past crust and mantle
+  });
+
+  it("stores depth with a square-root curve, so shallow craters keep fine precision in the texture", () => {
+    const g = new PlanetDamage();
+    g.crater([1, 0, 0], 0.05, 0.005); // a 0.5 %-of-radius crater
+    let minR = 255;
+    for (let i = 0; i < g.bytes.length; i += 4) minR = Math.min(minR, g.bytes[i]);
+    // linear encoding over the 0.3 R range would give only ~2 steps (byte 126); square-root gives >10
+    expect(minR).toBeLessThan(118);
+    const deep = new PlanetDamage();
+    for (let k = 0; k < 20; k++) deep.crater([1, 0, 0], 0.05, 0.05);
+    let minDeep = 255;
+    for (let i = 0; i < deep.bytes.length; i += 4) minDeep = Math.min(minDeep, deep.bytes[i]);
+    expect(minDeep).toBe(0); // full depth uses the whole range
+  });
+});

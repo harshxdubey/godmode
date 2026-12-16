@@ -13,7 +13,8 @@ export const earthVertex = /* glsl */ `
   varying vec3 vLocal; // planet-local direction: damage is computed here so it rotates with the planet
   float decodeHeight(float r) {
     float b = r * 255.0 - 128.0;
-    return b < 0.0 ? b / 128.0 * uDamageInfo.x : b / 127.0 * uDamageInfo.y;
+    float q = b / 128.0;
+    return b < 0.0 ? -q * q * uDamageInfo.x : b / 127.0 * uDamageInfo.y; // depth: square-root encoded
   }
   void main() {
     vUv = uv;
@@ -76,7 +77,8 @@ export const earthFragment = /* glsl */ `
   float quenchK(float q) { return q > 0.0 ? exp(-max(uTime - q, 0.0) * 2.5) : 1.0; }
   float decodeHeight(float r) {
     float b = r * 255.0 - 128.0;
-    return b < 0.0 ? b / 128.0 * uDamageInfo.x : b / 127.0 * uDamageInfo.y;
+    float q = b / 128.0;
+    return b < 0.0 ? -q * q * uDamageInfo.x : b / 127.0 * uDamageInfo.y; // depth: square-root encoded
   }
   // thin network of crack lines (cellular look from two noise iso-lines)
   float crackLines(vec3 p, float scale, float width) {
@@ -144,13 +146,75 @@ export const earthFragment = /* glsl */ `
       // crust removal: exposed rocky mantle, then the glowing molten interior in the deepest wounds
       float crustK = uDamageInfo.z;
       mantle = smoothstep(crustK * 0.75, crustK * 1.15, depth);
-      float strata = vnoise(vLocal * 40.0 + vec3(0.0, depth * 300.0, 0.0));
+      float strata = smoothstep(0.25, 0.75, vnoise(vLocal * 18.0 + vec3(0.0, depth * 55.0, 0.0)));
       vec3 mantleCol = mix(vec3(0.20, 0.085, 0.045), vec3(0.42, 0.19, 0.08), strata);
       day = mix(day, mantleCol, mantle);
-      float coreK = smoothstep(uDamageInfo.x * 0.65, uDamageInfo.x * 0.95, depth);
+      // deeper layers: glowing lower mantle → molten outer core → white-hot inner core
+      float maxD = uDamageInfo.x;
+      float lowerK = smoothstep(maxD * 0.28, maxD * 0.4, depth);
+      float outerK = smoothstep(maxD * 0.58, maxD * 0.68, depth);
+      float innerK = smoothstep(maxD * 0.82, maxD * 0.92, depth);
       float flow = vnoise(vLocal * 22.0 + vec3(uTime * 0.15));
       float coreVein = smoothstep(0.35, 0.75, vnoise(vLocal * 48.0 + vec3(uTime * 0.08)));
-      dmgEmissive += lavaColor(0.22 + 0.3 * flow) * (mantle * (0.06 + 0.22 * flow * coreVein) + coreK * (0.3 + 0.5 * coreVein));
+      float churn = vnoise(vLocal * 30.0 + vec3(0.0, uTime * 0.35, uTime * 0.2));
+      day = mix(day, vec3(0.16, 0.05, 0.02), lowerK);
+      day = mix(day, vec3(0.3, 0.07, 0.01), outerK);
+      dmgEmissive += lavaColor(0.22 + 0.3 * flow) * mantle * (0.06 + 0.22 * flow * coreVein) * (1.0 - lowerK);
+      dmgEmissive += lavaColor(0.35 + 0.25 * flow) * lowerK * (0.35 + 0.55 * coreVein) * (1.0 - outerK);
+      float convect = smoothstep(0.3, 0.7, vnoise(vLocal * 14.0 + vec3(uTime * 0.12, -uTime * 0.09, 0.0)));
+      dmgEmissive += lavaColor(0.5 + 0.3 * churn) * outerK * (0.55 + 0.35 * churn) * (1.0 - innerK);
+      // inner core: convection cells (bright plumes, darker cooler lanes) instead of a flat white disc
+      dmgEmissive += mix(vec3(0.75, 0.28, 0.04), vec3(1.0, 0.82, 0.5), convect) * innerK * (0.55 + 0.45 * convect + 0.12 * sin(uTime * 2.3 + churn * 6.0));
+
+    }
+    // ---- outflow around deep wounds: lava pours out over land, oceans drain into the hole ----
+    // (outside the damage block: the ring of untouched ground around a pit must run this too)
+    {
+    float crustK = uDamageInfo.z;
+    // 8 directions at two distances (4 and 9 texels): finds a deep wound nearby, in any direction,
+    // and the direction it lies in (so flows can move away from / into it)
+    float nearDeep = 0.0;
+    vec2 toWound = vec2(0.0);
+    for (int k = 0; k < 8; k++) {
+      float ang = float(k) * 0.7853982;
+      vec2 dirUv = vec2(cos(ang), sin(ang));
+      float dm1 = max(-decodeHeight(texture2D(uDamageMap, vUv + dirUv * tx * 4.0).r), 0.0);
+      float dm2 = max(-decodeHeight(texture2D(uDamageMap, vUv + dirUv * tx * 9.0).r), 0.0);
+      nearDeep = max(nearDeep, max(dm1, dm2));
+      toWound += dirUv * (dm1 + dm2);
+    }
+    // irregular reach: some flows run further than others (no perfect circles)
+    float reach = 0.55 + 0.9 * vnoise(vLocal * 11.0 + vec3(4.0));
+    float spill = smoothstep(crustK * 0.6, crustK * 2.0, nearDeep * reach) * (1.0 - smoothstep(crustK * 0.8, crustK * 1.3, depth));
+    if (spill > 0.01) {
+      // direction pointing away from the wound, in planet-local space
+      vec3 eL = vec3(vLocal.z, 0.0, -vLocal.x);
+      eL = length(eL) > 1e-4 ? normalize(eL) : vec3(1.0, 0.0, 0.0);
+      vec3 nL = cross(vLocal, eL);
+      vec3 away = -(toWound.x * eL + toWound.y * nL);
+      away = length(away) > 1e-5 ? normalize(away) : eL;
+      vec3 pp = vLocal * 55.0;
+      float along = dot(pp, away);
+      vec3 across = pp - away * along;
+      vec3 base0 = texture2D(uDay, vUv).rgb; // undamaged surface: sea or land?
+      float waterHere = max(uHasSpecular > 0.5 ? texture2D(uSpecular, vUv).r : 0.0, smoothstep(0.06, -0.02, base0.r - base0.b * 0.6));
+      waterHere = smoothstep(0.3, 0.7, waterHere);
+      float flowN = vnoise(vLocal * 22.0 + vec3(uTime * 0.15));
+      // lava: soft rivers stretched along the flow, creeping outward, hottest near the wound
+      float lavaStream = smoothstep(0.58, 0.88, vnoise(across * 0.35 + away * (along * 0.06 - uTime * 0.5)));
+      float lavaK = spill * spill * (1.0 - waterHere) * lavaStream;
+      day = mix(day, vec3(0.07, 0.045, 0.03), spill * (1.0 - waterHere) * 0.5); // cooled basalt between rivers
+      dmgEmissive += lavaColor(0.3 + 0.35 * lavaStream) * lavaK * 1.2;
+      // water: the sea drains into the wound as foaming torrents, boiling to steam near the magma
+      float waterStream = smoothstep(0.4, 0.8, vnoise(across * 0.4 + away * (along * 0.07 + uTime * 1.1)));
+      float foamFine = smoothstep(0.55, 0.85, vnoise(across * 1.1 + away * (along * 0.18 + uTime * 2.2)));
+      float waterK = spill * waterHere;
+      vec3 torrent = mix(vec3(0.03, 0.18, 0.3), vec3(0.85, 0.94, 1.0), max(waterStream * 0.85, foamFine * 0.7));
+      day = mix(day, torrent, waterK * 0.9);
+      dmgEmissive += vec3(0.5, 0.72, 0.9) * waterK * max(waterStream, foamFine) * 0.12;
+      float steam = waterK * smoothstep(crustK * 1.2, crustK * 2.5, nearDeep) * (0.5 + 0.5 * flowN);
+      dmgEmissive += vec3(0.85, 0.88, 0.92) * steam * 0.15;
+    }
     }
     // cities destroyed wherever the ground is ruined
     night *= 1.0 - smoothstep(0.08, 0.4, max(max(charM, fracM), depth * 25.0));

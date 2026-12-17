@@ -67,6 +67,10 @@ lint 0, production build OK. Dev browser: asteroid on Aurora Institute → Struc
 collapsed; meteor shower on Twin Spires → "Twin Spires destroyed.", readout "29 buildings hit / 6 collapsed", havoc
 sound played (counter), no console errors.
 
+**Deployed** (auto-deploy rule, commit c7b9c8b, cached Vercel CLI): `godmode-bdig0yf5v-harsh-43bb.vercel.app` → Ready,
+aliased to godmode-livid.vercel.app. Live check: Targets → Kalpa Sector, a real tap on Aurora Institute → strike card
+"149 buildings hit / 12 collapsed", Structure 99.4, Roads 99.0, no console errors.
+
 ---
 
 ## Bangalore Strike Zone — first playable city — 17 Dec 2026

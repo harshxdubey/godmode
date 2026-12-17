@@ -16,6 +16,7 @@
 // Owns GPU resources: call dispose().
 
 import * as THREE from "three";
+import type { SandboxPowerId } from "@/sandbox/registry";
 import type { Vec3 } from "@/sandbox/geo";
 import { HOT_SECONDS } from "@/sandbox/registry";
 import { CRUST_DEPTH, MAX_DEPTH, MAX_RIM, PlanetDamage } from "@/sandbox/planetDamage";
@@ -99,6 +100,15 @@ export class DamageField {
   private freezeBaked: boolean[];
   private tmp = new THREE.Vector3();
   private m4 = new THREE.Matrix4();
+
+  /**
+   * Conquest shields: when set and it returns true for a power, that power's effects must not stamp
+   * permanent surface damage (the hit lands on the shield instead). Null in Free Destruction.
+   */
+  blockFn: ((power: SandboxPowerId) => boolean) | null = null;
+  blocks(power: SandboxPowerId): boolean {
+    return this.blockFn ? this.blockFn(power) : false;
+  }
 
   constructor(budget: FieldBudget, grid: PlanetDamage) {
     this.budget = budget;

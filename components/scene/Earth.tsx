@@ -10,6 +10,7 @@ import * as THREE from "three";
 import type { SurfaceTarget, Vec3 } from "@/sandbox/geo";
 import { dirToUv } from "@/sandbox/geo";
 import { emptyDamageUniforms, type DamageField } from "./damage/DamageField";
+import { PLANET_LOOKS, type PlanetLook } from "./planetLooks";
 import { atmosphereFragment, atmosphereVertex, earthFragment, earthVertex } from "./shaders";
 import type { EarthTextures } from "./textures";
 
@@ -48,11 +49,13 @@ interface Props {
   onSurfaceTap?: (hit: SurfaceHit) => void;
   /** Attack mode for hold powers: drags aim instead of tapping (camera rotation is disabled by the scene). */
   onAim?: AimHandler | null;
+  /** Atmosphere, clouds and tilt of the world (Earth by default; fictional Conquest worlds otherwise). */
+  look?: PlanetLook;
 }
 
 const noRaycast = () => null;
 
-export function Earth({ textures, segments, surfaceSegments, damage, reducedMotion, surfaceRef, damageField, timeScale = 1, spin = true, onSurfaceTap, onAim }: Props) {
+export function Earth({ textures, segments, surfaceSegments, damage, reducedMotion, surfaceRef, damageField, timeScale = 1, spin = true, onSurfaceTap, onAim, look = PLANET_LOOKS.earth }: Props) {
   const cloudsRef = useRef<THREE.Mesh>(null);
   const surfaceMatRef = useRef<THREE.ShaderMaterial>(null);
   const atmoMatRef = useRef<THREE.ShaderMaterial>(null);
@@ -123,14 +126,14 @@ export function Earth({ textures, segments, surfaceSegments, damage, reducedMoti
   const atmosphereUniforms = useMemo(
     () => ({
       uSunDir: { value: SUN_DIR },
-      uColor: { value: new THREE.Color("#4aa8ff") },
-      uIntensity: { value: 1.15 },
+      uColor: { value: new THREE.Color(look.atmosphere) },
+      uIntensity: { value: look.atmosphereIntensity },
       // sqrt(1 - (1/shellScale)^2): where the planet's limb falls on the shell
       uLimb: { value: Math.sqrt(1 - 1 / (ATMOSPHERE_SCALE * ATMOSPHERE_SCALE)) },
       uAtmoTint: { value: new THREE.Vector4(0.29, 0.66, 1, 0) },
       uDecay: { value: 0 },
     }),
-    [],
+    [look],
   );
 
   useFrame((_, delta) => {
@@ -140,7 +143,7 @@ export function Earth({ textures, segments, surfaceSegments, damage, reducedMoti
     const clouds = cloudsRef.current;
     const mat = surfaceMatRef.current;
     if (surface) surface.rotation.y += dt * 0.045 * speed;
-    if (clouds) clouds.rotation.y += dt * 0.058 * speed;
+    if (clouds) clouds.rotation.y += dt * 0.045 * look.cloudSpeed * speed;
     if (mat) {
       const u = mat.uniforms.uDamage;
       u.value += (damage - u.value) * Math.min(1, Math.min(delta, 0.1) * 2.5);
@@ -249,7 +252,7 @@ export function Earth({ textures, segments, surfaceSegments, damage, reducedMoti
   };
 
   return (
-    <group rotation={[0, 0, AXIAL_TILT]}>
+    <group rotation={[0, 0, THREE.MathUtils.degToRad(look.tiltDeg)]}>
       <mesh
         ref={surfaceRef}
         rotation={[0, -1.2, 0]}
@@ -273,10 +276,10 @@ export function Earth({ textures, segments, surfaceSegments, damage, reducedMoti
         <sphereGeometry args={[EARTH_RADIUS * 1.008, segments, segments / 2]} />
         <meshStandardMaterial
           key={`clouds-${maxCraters}`}
-          color="#ffffff"
+          color={look.cloudColor}
           alphaMap={textures.clouds}
           transparent
-          opacity={0.9}
+          opacity={look.cloudOpacity}
           depthWrite={false}
           roughness={1}
           metalness={0}

@@ -26,8 +26,8 @@ export function Stars({ n, size = 28 }: { n: number; size?: number }) {
       {[1, 2, 3].map((i) => (
         <span
           key={i}
-          className={`gm-rise ${i <= n ? "text-white drop-shadow-[0_0_10px_rgb(255_255_255/0.45)]" : "text-white/12"}`}
-          style={{ animationDelay: `${200 + i * 140}ms` }}
+          className={`${i <= n ? "gm-star text-white drop-shadow-[0_0_12px_rgb(255_255_255/0.55)]" : "gm-rise text-white/12"}`}
+          style={{ animationDelay: `${250 + i * 220}ms` }}
         >
           <Icon name="star" size={size} />
         </span>
@@ -70,7 +70,7 @@ export function ConquestPanels({ cq, progress, showResult, newBest, onBegin, onR
         <p className="mt-2 text-[15px] text-[var(--gm-dim)]">{def.brief}</p>
 
         <div className="mt-6 grid grid-cols-3 gap-2 border-y border-white/[0.07] py-4">
-          <Readout label="Target" value="Earth" />
+          <Readout label="Target" value={def.planetName} />
           <Readout label="Energy" value={String(def.energy)} />
           <div>
             <div className="gm-label">Lives</div>
@@ -125,9 +125,10 @@ export function ConquestPanels({ cq, progress, showResult, newBest, onBegin, onR
     const r = cq.result;
     const next = CONQUEST_LEVELS[Math.min(3, cq.level + 1) as LevelId];
     const best = progress.records[cq.level]?.bestScore ?? r.score;
+    const finale = cq.level === 3;
     return (
       <Panel>
-        <div className="gm-label">Target destroyed</div>
+        <div className={`gm-label ${finale ? "text-[var(--gm-accent)]" : ""}`}>{finale ? "Campaign complete" : `${def.planetName} destroyed`}</div>
         <div className="mt-4"><Stars n={r.stars} size={30} /></div>
         <div className="gm-value mt-5 text-[44px] font-light leading-none tracking-tight">{r.score.toLocaleString()}</div>
         <div className={`gm-label mt-2 ${newBest ? "text-[var(--gm-accent)]" : ""}`}>{newBest ? "New record" : `Record ${best.toLocaleString()}`}</div>
@@ -139,10 +140,11 @@ export function ConquestPanels({ cq, progress, showResult, newBest, onBegin, onR
 
         <div className="mt-6 flex flex-col gap-1">
           {cq.level < 3 && next.available ? (
-            <button type="button" onClick={onNext} className="gm-primary gm-focus w-full">Next mission</button>
+            <button type="button" onClick={onNext} className="gm-primary gm-focus w-full">Next · {next.planetName}</button>
           ) : (
             <button type="button" onClick={onRetry} className="gm-primary gm-focus w-full">Replay</button>
           )}
+          {finale && <button type="button" onClick={onRestartCampaign} className="gm-secondary">New campaign</button>}
           {cq.level < 3 && !next.available && (
             <p className="mt-2 flex items-center justify-center gap-1.5 text-[12px] text-[var(--gm-faint)]">
               <Icon name="lock" size={12} /> {mission(next.id)} · {next.name} — in development
@@ -162,7 +164,7 @@ export function ConquestPanels({ cq, progress, showResult, newBest, onBegin, onR
     return (
       <Panel>
         <div className="gm-label text-[var(--gm-alert)]">{outOfEnergy ? "Energy depleted" : "Attempt abandoned"}</div>
-        <h2 className="mt-2 text-[26px] font-light tracking-tight text-white">The planet survived.</h2>
+        <h2 className="mt-2 text-[26px] font-light tracking-tight text-white">{def.planetName} survived.</h2>
         <div className="mt-5 flex justify-center"><Lives lives={cq.lives} /></div>
         <p className="mt-5 text-[13px] text-[var(--gm-faint)]">{def.tip}</p>
         <button type="button" onClick={onRetry} className="gm-primary gm-focus mt-6 w-full">

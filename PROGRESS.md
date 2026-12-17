@@ -16,12 +16,81 @@ Only real, observed evidence goes here. Nothing in this file is simulated.
 | Voices replaced by havoc sounds + news sting | ✅ Deployed (auto-deploy rule) | 16 Dec 2026 |
 | Deeper damage + 3× tougher planet | ✅ Deployed (auto-deploy rule) | 16 Dec 2026 |
 | Bangalore Strike Zone — first playable city (now the fictional Kalpa Sector) | ✅ Deployed (auto-deploy rule) | 17 Dec 2026 |
-| Milestone 1 · Critical fixes (atomic energy, blank planet, fictional city, structural stats, environmental sound) | ✅ Deployed (auto-deploy rule); awaiting owner review | 17 Dec 2026 |
-| Conquest L2–L3 + planetary defences | ⏳ Waits for owner's Level 1 playtest | — |
+| Milestone 1 · Critical fixes (atomic energy, blank planet, fictional city, structural stats, environmental sound) | ✅ Deployed; approved by owner | 17 Dec 2026 |
+| Milestone 2 · Conquest complete (L2 Cindra, L3 Nyxara, defence engine) | ✅ Deployed (auto-deploy rule); awaiting owner review | 17 Dec 2026 |
 | 4 · Runtime AI (Gemini) — defence choice, Power Forge | ⏳ Later (old CHAOS opponent plan cancelled) | — |
 | 5 · Deploy core | ⏳ Not started (needs approval) | — |
 | 6 · User testing | ⏳ Not started | — |
 | 7 · Stretch modes | ⏳ Not started | — |
+
+---
+
+## Milestone 2 · Conquest complete — 17 Dec 2026
+
+Checkpoint before starting: Git tag `milestone-1`. Kept: Level 1, destruction engine, six powers, sound, energy fix,
+mobile controls, design system. Free Destruction unchanged (no defences there; checked in the browser).
+
+### Built
+- **Defence registry + engine** `sandbox/defences.ts` (pure, deterministic, AI-ready). Passives: energy shield,
+  adaptive resistance, orbital satellites, shield regeneration. Abilities (duration / cooldown / use limit / visual /
+  counter): emergency recharge, heat sink, kinetic deflector. `legalDefenceChoices()` + `applyDefenceChoice()` are the
+  only way to use an ability (a future Gemini call proposes an id from that list; anything else is refused).
+  Guarantees: no heal action exists; shield ≤ max; regeneration ≤ per-attempt budget; every resistance < 100 %; the core
+  meltdown always bypasses the shield. Today a **scripted director** (labelled "Scripted defences" in the HUD) picks.
+- **Rules**: the shield absorbs surface damage and is drained by it (freeze ×4 = its weakness, laser ×1.5, meteors ×0.5);
+  resistance grows in proportion to the damage a power delivers and fades over time; heat sink cuts laser/meltdown to
+  35 % (freeze ends it); deflector bounces rocks even with the shield down; each charged satellite shoots down one
+  asteroid (recharges 9 s); a meteor shower shreds the satellite nearest its target; a black hole swallows satellites
+  that pass near it; alive satellites speed up regeneration.
+- **Engine hooks**: rocks are gated as they reach the defence line (burst at the shield / intercept height, no crater);
+  laser beam stops at the shield; black hole and freeze stamp nothing while shielded; planet reducer takes a `scale`
+  (0–1, defences can only reduce damage).
+- **Worlds**: Level 2 **Cindra** (rust desert, canyon, craters, polar caps, dusty atmosphere) and Level 3 **Nyxara**
+  (violet world, bioluminescent fault lines on the night side, luminous rings with the planet's shadow). Procedural,
+  seeded maps generated in the browser (no downloads/licences). Rings shatter in the final destruction.
+- **3D defence layer** `components/scene/defence/`: cellular shield bubble (ripples on hits, cracks as it weakens,
+  cell-by-cell collapse, re-forms from the poles, gold plates for the deflector, tinted by the adapted power), heat-sink
+  coolant glow, 4 satellites on orbits (ready light, red interception beam, explosion).
+- **HUD (minimal)**: Shield meter, ability chip with seconds left, satellite diamonds, "Scripted" label, resistance ring
+  on each toolbar icon, short outcome readout (Absorbed / Intercepted / Deflected / Adapted −x %).
+- **Flow**: levels 2–3 available and unlocked by progress; "Next · <planet>" transition with the new world fading in;
+  star burst animation; "Campaign complete" screen with Replay / New campaign. Energy: L1 1080, L2 1700, L3 1950.
+  Stars: L2 20 % / 8 % left, L3 12 % / 5 %.
+- **City hidden** from the public Targets sheet (`NEXT_PUBLIC_SHOW_CITY=1` shows it in a dev build) until its layout is
+  independently fictionalised.
+
+### Balance (actual)
+Headless playthroughs with the real rules (`sandbox/balance.ts`, scripted test players deciding every 1.4 s of game
+time; ignores thermal-shock/steam bonuses, so real play is a little easier):
+
+| Level | Varied (all powers) | Heat route (no rocks) | Kinetic route (no laser/meltdown) | One power only |
+|---|---|---|---|---|
+| 1 Earth (1080) | win, 540 left | win, 153 | win, 540 | asteroid / freeze lose; others win (L1 is the tutorial level) |
+| 2 Cindra (1700) | win, 273 | win, 1 | win, 227 | **all six lose** |
+| 3 Nyxara (1950) | win, 89 | win, 42 | win, 139 | **all six lose** |
+
+Real game (dev, built-in browser, in-page test bot `scripts/conquest-bot.js` playing through the same validated
+`act()` path at 2× speed): L1 won, 466 left, 31 s, 3★ · L2 won, 381 left, 90 s, 3★ · L3 first tuning (2200 energy) won
+with 550 left — too easy (more than L2) → lowered to 1950 → won with 248 left (12.7 %), 113 s, 3★ at the threshold.
+Loss in the real game: L2 with asteroids only → energy 0, automatic fail, lives 3 → 2, "Cindra survived."; retry
+restored 1700 energy, shield 100 %, resistances cleared, integrity 100, no craters.
+
+### Checks (actual)
+- Tests 111/111 (7 files): new `tests/defences.test.ts` (19: registry, shield, bounded regeneration, resistance, ability
+  cooldowns/limits/validation, counters, satellites, balance: ≥2 winning strategies per level, every single-power spam
+  loses on L2–L3, every level losable, L3 harder than L2, integrity never increases); conquest tests updated.
+- Typecheck 0, lint 0, production build OK.
+- Browser (dev): shield absorbs (integrity stays 100), 7 freezes collapse it, the next asteroid cuts a crater (98.2);
+  scripted recharge after ~6 s (60 %); crater survives the recharge; L3 intercept, satellite kill by meteors, deflector;
+  phone viewport 375×812 (status row fixed after an overlap was found); Free Destruction: no defences, Cities hidden,
+  no console errors. Screenshots: `docs/milestone2-screens/` (9).
+
+### Limitations
+- Defences are scripted rules, not AI (labelled). Gemini integration is the next milestone.
+- Balance was tuned with scripted players, not with people yet; human playtests may need small energy changes.
+- The L2 "heat route" wins with almost no energy left (hard, but possible).
+- Procedural planet maps take ~0.3 s to generate the first time each world is shown (not measured on a phone).
+- Desktop dev frame time during heavy L2/L3 combat not measured separately this milestone.
 
 ---
 

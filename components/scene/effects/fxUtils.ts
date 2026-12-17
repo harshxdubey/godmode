@@ -43,3 +43,7 @@ export function dirAround(center: THREE.Vector3, angle: number, bearing: number,
 export function dirInCap(center: THREE.Vector3, maxAngle: number, out: THREE.Vector3) {
   return dirAround(center, maxAngle * Math.sqrt(Math.random()), Math.random() * Math.PI * 2, out);
 }
+
+/** Radius (planet radii) of the Conquest energy shield and of the satellite interception line. */
+export const SHIELD_RADIUS = 1.17;
+export const INTERCEPT_RADIUS = 1.38;

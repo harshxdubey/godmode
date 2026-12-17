@@ -13,7 +13,8 @@ import type { DamageField } from "../damage/DamageField";
 import { usePlanet } from "../PlanetContext";
 import type { EarthTextures } from "../textures";
 import type { BlackHoleStart } from "./BlackHoleFx";
-import type { EffectsEngine, FxEvent, ImpactEvent } from "./EffectsEngine";
+import type { EffectsEngine, FxEvent, ImpactEvent, ImpactGate } from "./EffectsEngine";
+import type { SandboxPowerId } from "@/sandbox/registry";
 import type { LaserStart } from "./LaserFx";
 import type { MeltdownStart } from "./MeltdownFx";
 
@@ -38,7 +39,7 @@ export interface SandboxSceneApi {
   /** Returns false if every asteroid slot is busy. */
   launchAsteroid(id: string, dir: Vec3, radius: number, onImpact: (e: ImpactEvent) => void): boolean;
   /** Schedule every meteor of a deterministic plan; onImpact fires once per landed meteor. */
-  launchShower(id: string, plan: MeteorPlan[], radius: number, onImpact: (index: number, dir: Vec3) => void): void;
+  launchShower(id: string, plan: MeteorPlan[], radius: number, onImpact: (index: number, dir: Vec3, e: ImpactEvent) => void): void;
   /** Freeze a region; returns how many hot spots were visibly quenched. */
   freeze(dir: Vec3, radius: number): number;
   laserStart(o: LaserStart): boolean;
@@ -59,6 +60,11 @@ export interface SandboxSceneApi {
   stats(): SceneStats;
   /** Dev/testing: planet-local direction currently facing the camera (offset by lat/lon degrees). */
   facing(dLat?: number, dLon?: number): Vec3 | null;
+  /**
+   * Conquest defences: `gate` decides the fate of incoming rocks; `blocks` tells sustained powers and
+   * freeze whether the shield stops their surface damage right now. Pass nulls to switch defences off.
+   */
+  setDefences(gate: ImpactGate | null, blocks: ((power: SandboxPowerId) => boolean) | null): void;
 }
 
 interface Props {
@@ -118,10 +124,14 @@ export function SandboxEffects({ engine, damage, timeScale, onReady, onFx }: Pro
             if (!surface) return false;
             return engine.launchAsteroid({
               id: `${id}-${i}`, dir: m.dir, radius: radius * m.size, surface, camera: get().camera,
-              size: m.size, small: true, onImpact: (e) => onImpact(i, e.dir),
+              size: m.size, small: true, onImpact: (e) => onImpact(i, e.dir, e),
             });
           });
         });
+      },
+      setDefences(gate, blocks) {
+        engine.gate = gate;
+        damage.blockFn = blocks;
       },
       freeze(dir, radius) {
         const surface = surfaceRef.current;

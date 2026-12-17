@@ -19,7 +19,7 @@ import { SandboxAudio } from "@/lib/sandboxAudio";
 import { updateSettings, useSandboxSettings } from "@/lib/sandboxSettings";
 import { planMeteorShower, validateAction, type PowerAction } from "@/sandbox/actions";
 import { dirToUv, targetFromLatLon, uvToLatLon, type Vec3 } from "@/sandbox/geo";
-import { SANDBOX_POWERS, freezeRadius, type SandboxPowerId } from "@/sandbox/registry";
+import { SANDBOX_POWERS, freezeRadius, intensityFactor, type SandboxPowerId } from "@/sandbox/registry";
 import { PlanetDamage } from "@/sandbox/planetDamage";
 import { PopulationGrid, countryInfo } from "@/sandbox/geo/population";
 import { sectorLayout } from "@/sandbox/city/sectorLayout";
@@ -32,6 +32,12 @@ import {
   CONQUEST_LEVELS, canAfford, conquestReducer, type ConquestAction, energyCost, initialConquest, isOutOfOptions, laserCostPerSecond, resultFor,
   type LevelId,
 } from "@/sandbox/conquest";
+import {
+  DEFENCES, aliveSatellites, applyDefenceChoice, blackHolePull, defenceSummary, initialDefence, potentialDamage, registerUse, resolveHit, shieldBlocks,
+  stepDefence, type DefenceState, type HitResult,
+} from "@/sandbox/defences";
+import type { ImpactGate } from "@/components/scene/effects/EffectsEngine";
+import type { PlanetKind } from "@/components/scene/planetLooks";
 import { ConquestPanels, Lives } from "./ConquestPanels";
 import { DamageDebugPanel } from "./DamageDebugPanel";
 import { Icon } from "@/components/ui/Icon";
@@ -70,6 +76,10 @@ function cityStatusOf(m: CityModel) {
 export type TargetId = "earth" | "kalpa";
 
 const SPEEDS = [0.5, 1, 2] as const;
+const SHIELD_TONE = "#8fe3ff";
+const ABILITY_SHORT: Partial<Record<string, string>> = { heat_sink: "Heat sink", kinetic_deflector: "Deflector", shield_recharge: "Recharge" };
+/** Two-word counter hints shown when a planet uses an ability (the rules are in sandbox/defences.ts). */
+const ABILITY_HINT: Partial<Record<string, string>> = { heat_sink: "freeze breaks it", kinetic_deflector: "rocks bounce", shield_recharge: "" };
 const DESTROYED_OVERLAY_DELAY_MS = 4200;
 
 
@@ -94,6 +104,7 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
   // when two attacks fire in the same instant (React state alone would show both the same, stale energy).
   const [cq, setCq] = useState(() => initialConquest(1));
   const cqRef = useRef(cq);
+  const planetKind: PlanetKind = conquest ? CONQUEST_LEVELS[cq.level].planet : "earth";
   const cqDispatch = useCallback((a: ConquestAction) => {
     cqRef.current = conquestReducer(cqRef.current, a);
     setCq(cqRef.current);
@@ -113,6 +124,11 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
   const [planetMenu, setPlanetMenu] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [toast, setToast] = useState<{ msg: string; n: number } | null>(null);
+  // Conquest planetary defences (levels 2–3): a synchronous store like the energy store, read by the 3D layer
+  // and the impact gate every frame / hit; the HUD gets a compact summary a few times per second.
+  const defRef = useRef<DefenceState | null>(null);
+  const [defHud, setDefHud] = useState<ReturnType<typeof defenceSummary> | null>(null);
+  const rawById = useRef(new Map<string, number>());
   const [seenImpacts, setSeenImpacts] = useState(0);
   const [showDestroyed, setShowDestroyed] = useState(false);
   const [firing, setFiring] = useState(false);
@@ -136,15 +152,15 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
   const apiRef = useRef<SandboxSceneApi | null>(null);
   const destroyTriggered = useRef(false);
   // latest values for stable callbacks (updated after render, read only in handlers)
-  const live = useRef({ selected, intensity, destroyed: false, integrity: 100, cq, conquest, citySounds: true, target: "earth" as TargetId, city: null as CityModel | null });
+  const live = useRef({ selected, intensity, destroyed: false, integrity: 100, cq, conquest, citySounds: true, target: "earth" as TargetId, city: null as CityModel | null, planet: "earth" as PlanetKind });
 
   const def = SANDBOX_POWERS[selected];
   const holdPower = def.interaction === "hold";
   const timeScale = paused ? 0 : SPEEDS[speedIdx];
 
   useEffect(() => {
-    live.current = { selected, intensity, destroyed: sim.destroyed, integrity: sim.integrity, cq, conquest, citySounds: settings.citySounds, target, city };
-  }, [selected, intensity, sim.destroyed, sim.integrity, cq, conquest, settings.citySounds, target, city]);
+    live.current = { selected, intensity, destroyed: sim.destroyed, integrity: sim.integrity, cq, conquest, citySounds: settings.citySounds, target, city, planet: planetKind };
+  }, [selected, intensity, sim.destroyed, sim.integrity, cq, conquest, settings.citySounds, target, city, planetKind]);
 
   const say = useCallback((msg: string) => setToast((t) => ({ msg, n: (t?.n ?? 0) + 1 })), []);
   /** Planet simulation actions. Ignored while the city is the target (CityModel owns the city's numbers). */
@@ -172,13 +188,57 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
     if (sim.lastBonus) setToast((t) => ({ msg: sim.lastBonus!, n: (t?.n ?? 0) + 1 }));
   }
 
+  // ---------- Conquest defences (levels 2–3) ----------
+  const simNow = () => apiRef.current?.stats().simTime ?? 0;
+  /** Brief readout when a defence changed what a hit did (absorbed / intercepted / deflected / resisted). */
+  const noteOutcome = useCallback((r: HitResult) => {
+    const now = performance.now();
+    const rep = strikeReport.current;
+    const what =
+      r.outcome === "shield" ? ["Shield", "Absorbed"] : r.outcome === "intercept" ? ["Satellite", "Intercepted"]
+      : r.outcome === "deflect" ? ["Deflector", "Deflected"] : r.scale < 0.75 ? ["Adapted", `−${Math.round((1 - r.scale) * 100)}%`] : null;
+    if (!what) return;
+    if (rep.key === what[0] && now - rep.t < 900) return; // at most ~1 update per second per kind
+    Object.assign(rep, { key: what[0], hit: 0, collapsed: 0, strikes: 0, t: now });
+    setStrikeInfo((cur) => ({ name: what[0], main: what[1], sub: "", n: (cur?.n ?? 0) + 1 }));
+  }, []);
+  /** Run one hit through the defences (null = no defences: full damage). Updates the store. */
+  const defend = useCallback(
+    (power: SandboxPowerId, dir: Vec3, raw: number): HitResult | null => {
+      const d = defRef.current;
+      if (!d || cqRef.current.status !== "playing") return null;
+      const r = resolveHit(d, power, dir, raw, simNow());
+      defRef.current = r.state;
+      noteOutcome(r);
+      return r;
+    },
+    [noteOutcome],
+  );
+  /** Engine hook: decides the fate of each incoming rock as it reaches the defence line. */
+  const gate = useCallback<ImpactGate>(
+    (power, dir, id) => {
+      const raw = rawById.current.get(id) ?? SANDBOX_POWERS[power].integrityDamage;
+      rawById.current.delete(id);
+      const r = defend(power, dir, raw);
+      return r ? { outcome: r.outcome, scale: r.scale } : { outcome: "surface", scale: 1 };
+    },
+    [defend],
+  );
+  const blocks = useCallback((power: SandboxPowerId) => {
+    const d = defRef.current;
+    return !!d && cqRef.current.status === "playing" && shieldBlocks(d, power);
+  }, []);
+
   const onReady = useCallback((api: SandboxSceneApi | null) => {
     apiRef.current = api;
     if (!api) return;
     // a rebuilt stage (quality change) picks up the current planet: same damage grid, integrity, remnant
     api.setIntegrity(live.current.integrity);
     if (live.current.destroyed) api.showRemnant();
-  }, []);
+    // Conquest defences hook into the new stage's engine (Free Destruction: none)
+    if (live.current.conquest) api.setDefences(gate, blocks);
+    else api.setDefences(null, null);
+  }, [gate, blocks]);
 
   const onFx = useCallback((e: FxEvent) => audio.cue(e), [audio]);
 
@@ -218,7 +278,7 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
         }
         return 0;
       }
-      if (live.current.destroyed) return 0;
+      if (live.current.destroyed || live.current.planet !== "earth") return 0; // fictional worlds: no countries, no people
       const r = people.strike(dir, radius, severity);
       if (!r.country) return r.killed;
       if (rep.key === `c${r.country}` && now - rep.t < 3000) rep.strikes++;
@@ -246,21 +306,34 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
       const f = 0.7 + 0.3 * level;
       const [radius, perSecond] =
         power === "laser" ? [SANDBOX_POWERS.laser.craterRadius * f * 1.5, 0.5] : power === "black_hole" ? [0.35, 0.1 * f] : [0.6, 0.04 * f];
+      // Conquest defences: the black hole swallows satellites near it; the laser builds resistance while it fires;
+      // the shield absorbs the damage (no surface record) or resistance / heat sink scale it.
+      let scale = 1;
+      if (defRef.current && cqRef.current.status === "playing") {
+        const at = api.stats().simTime;
+        if (power === "black_hole") defRef.current = blackHolePull(defRef.current, dir, at);
+        if (power === "laser") defRef.current = registerUse(defRef.current, "laser", dir, at, potentialDamage("laser", level, seconds), false);
+        const r = defend(power, dir, SANDBOX_POWERS[power].integrityDamage * intensityFactor(level) * seconds);
+        if (r && r.outcome !== "surface") return power === "laser" ? chargeLaser() : undefined;
+        scale = r?.scale ?? 1;
+      }
       const killed = strikeSurface(dir, radius, 1 - Math.pow(1 - perSecond, seconds), power === "laser" ? "burn" : power === "black_hole" ? "pull" : "melt");
       record({
         type: "SUSTAINED", id, power, seconds, intensity: level,
-        target: { dir, uv }, surface: api.classifySurface(uv), at: api.stats().simTime, killed,
+        target: { dir, uv }, surface: api.classifySurface(uv), at: api.stats().simTime, killed, scale,
       });
-      // Conquest: the laser pays per second of fire; it cuts out when the energy is gone.
-      if (live.current.conquest && power === "laser") {
+      chargeLaser();
+      function chargeLaser() {
+        if (!(live.current.conquest && power === "laser")) return;
         const after = cqDispatch({ type: "SPEND", amount: seconds * laserCostPerSecond(level) });
         if (after.energy <= 0.05) {
-          api.laserStop();
+          api!.laserStop();
           setToast((t) => ({ msg: "Out of energy — the beam cuts out.", n: (t?.n ?? 0) + 1 }));
         }
       }
+      // (Conquest: the laser pays per second of fire — chargeLaser above — and cuts out when the energy is gone.)
     },
-    [strikeSurface, record, cqDispatch],
+    [strikeSurface, record, cqDispatch, defend],
   );
 
   const runAction = useCallback(
@@ -275,28 +348,35 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
         case "asteroid": {
           const surface = api.classifySurface(uv);
           const r = p.craterRadius * (0.7 + 0.15 * a.intensity);
-          const ok = api.launchAsteroid(id, dir, r, () => {
+          rawById.current.set(id, p.integrityDamage * intensityFactor(a.intensity));
+          const ok = api.launchAsteroid(id, dir, r, (e) => {
+            if (e.outcome !== "surface") return; // stopped by a defence: no crater, no damage
             const killed = strikeSurface(dir, r, Math.min(0.9, 0.55 + 0.1 * a.intensity), "crush"); // the crater and its blast ring
-            record({ type: "IMPACT", id, power: "asteroid", target: a.target, surface, at: at(), intensity: a.intensity, killed });
+            record({ type: "IMPACT", id, power: "asteroid", target: a.target, surface, at: at(), intensity: a.intensity, killed, scale: e.scale });
           });
+          if (!ok) rawById.current.delete(id);
           return ok ? null : "Too many asteroids in flight — wait a moment.";
         }
         case "meteor_shower": {
           const plan = planMeteorShower(a.target, a.intensity, Math.floor(Math.random() * 2 ** 31));
-          api.launchShower(id, plan, p.craterRadius, (i) => {
+          plan.forEach((_, i) => rawById.current.set(`${id}-${i}`, p.integrityDamage * intensityFactor(a.intensity)));
+          api.launchShower(id, plan, p.craterRadius, (i, _dir, e) => {
+            if (e.outcome !== "surface") return;
             const m = plan[i];
             const killed = strikeSurface(m.target.dir, p.craterRadius, 0.35 + 0.1 * a.intensity, "crush");
             record({
               type: "IMPACT", id: `${id}-${i}`, power: "meteor_shower", target: m.target,
-              surface: api.classifySurface(m.target.uv), at: at(), intensity: a.intensity, killed,
+              surface: api.classifySurface(m.target.uv), at: at(), intensity: a.intensity, killed, scale: e.scale,
             });
           });
           return null;
         }
         case "freeze": {
-          api.freeze(dir, freezeRadius(a.intensity));
+          api.freeze(dir, freezeRadius(a.intensity)); // the 3D layer reads the shield state before the hit below drains it
+          const fr = defend("freeze", dir, p.integrityDamage * intensityFactor(a.intensity));
+          if (fr && fr.outcome !== "surface") return null; // the cold hit the shield (its weakness)
           const killed = strikeSurface(dir, freezeRadius(a.intensity), 0.15 + 0.05 * a.intensity, "freeze"); // flash-frozen
-          record({ type: "IMPACT", id, power: "freeze", target: a.target, surface: api.classifySurface(uv), at: at(), intensity: a.intensity, killed });
+          record({ type: "IMPACT", id, power: "freeze", target: a.target, surface: api.classifySurface(uv), at: at(), intensity: a.intensity, killed, scale: fr?.scale ?? 1 });
           return null;
         }
         case "black_hole":
@@ -314,7 +394,7 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
         }
       }
     },
-    [sustain, strikeSurface, record],
+    [sustain, strikeSurface, record, defend],
   );
 
   /** Conquest gate in front of runAction: the attempt must be running and the power affordable. */
@@ -327,13 +407,22 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
       const need = `Not enough energy — ${SANDBOX_POWERS[a.power].name} needs ${hold ? `${laserCostPerSecond(a.intensity)}/s` : energyCost(a.power, a.intensity)}.`;
       if (hold) {
         // the laser drains per second while it fires (SPEND in sustain); here it only needs a quarter-second's worth
-        return canAfford(c, laserCostPerSecond(a.intensity) * 0.25) ? runAction(a) : need;
+        if (!canAfford(c, laserCostPerSecond(a.intensity) * 0.25)) return need;
+        const e = runAction(a);
+        if (!e && defRef.current) defRef.current = registerUse(defRef.current, a.power, a.target.dir, simNow(), 0); // resistance builds per second of fire
+        return e;
       }
       // atomic: charge first (refused if not affordable), launch, refund if the launch itself was refused
       const cost = energyCost(a.power, a.intensity);
       if (cqDispatch({ type: "CHARGE", amount: cost }) === c) return need;
+      // adaptive resistance and counters register BEFORE the effect lands (a freeze breaks a heat sink first)
+      const prevDef = defRef.current;
+      if (prevDef) defRef.current = registerUse(prevDef, a.power, a.target.dir, simNow(), potentialDamage(a.power, a.intensity, a.duration ?? undefined));
       const err = runAction(a);
-      if (err) cqDispatch({ type: "REFUND", amount: cost });
+      if (err) {
+        cqDispatch({ type: "REFUND", amount: cost });
+        defRef.current = prevDef; // nothing launched: nothing learned
+      }
       return err;
     },
     [runAction, cqDispatch],
@@ -382,6 +471,7 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
         return say(`Not enough energy — the laser needs ${laserCostPerSecond(check.action.intensity)}/s.`);
       }
       const id = newId();
+      if (isCq && defRef.current) defRef.current = registerUse(defRef.current, "laser", hit.dir, simNow(), 0);
       const ok = api.laserStart({
         id, dir: hit.dir, intensity: check.action.intensity,
         maxSeconds: SANDBOX_POWERS.laser.duration!.max,
@@ -437,6 +527,32 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
     return () => clearInterval(t);
   }, [conquest, cq.status, cqDispatch]);
 
+  // Conquest defences tick 4× a second while an attempt runs: regeneration, resistance decay, ability expiry
+  // and the SCRIPTED director (deterministic rules, not AI). New events become short toasts.
+  const defSeq = useRef(0);
+  useEffect(() => {
+    if (!conquest || cq.status !== "playing") return;
+    defSeq.current = defRef.current?.seq ?? 0;
+    const t = setInterval(() => {
+      const d0 = defRef.current;
+      const api = apiRef.current;
+      if (!d0 || !api) return;
+      const d = stepDefence(d0, api.stats().simTime);
+      defRef.current = d;
+      for (const e of d.events) {
+        if (e.seq <= defSeq.current) continue;
+        if (e.type === "ability") say(`${DEFENCES[e.id].name} · ${ABILITY_HINT[e.id] ?? ""}`.replace(/ · $/, ""));
+        else if (e.type === "countered") say(`${DEFENCES[e.id].name} broken.`);
+        else if (e.type === "shield_collapse") say("Shield down.");
+        else if (e.type === "shield_restore") say(e.source === "regen" ? "Shield regenerating." : "Shield recharged.");
+        else if (e.type === "satellite_destroyed") say(`Satellite destroyed · ${aliveSatellites(d)} left.`);
+      }
+      defSeq.current = d.seq;
+      setDefHud(defenceSummary(d));
+    }, 250);
+    return () => clearInterval(t);
+  }, [conquest, cq.status, say]);
+
   useEffect(() => {
     audio.setVolume(settings.volume, settings.muted);
   }, [audio, settings.volume, settings.muted]);
@@ -470,6 +586,9 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
     apiRef.current?.reset();
     audio.stopAll();
     people.reset();
+    defRef.current = null;
+    rawById.current.clear();
+    setDefHud(null);
     strikeReport.current = { key: "", hit: 0, collapsed: 0, strikes: 0, t: 0 };
     setStrikeInfo(null);
     dispatch({ type: "RESET" });
@@ -508,7 +627,10 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
     audio.unlock();
     audio.ui("select");
     reset(true); // every attempt starts on an untouched planet
-    cqDispatch({ type: "BEGIN", at: apiRef.current?.stats().simTime ?? 0 });
+    const at = apiRef.current?.stats().simTime ?? 0;
+    cqDispatch({ type: "BEGIN", at });
+    defRef.current = initialDefence(cqRef.current.level, at); // levels 2–3: full shield, satellites, no resistance
+    setDefHud(defRef.current ? defenceSummary(defRef.current) : null);
   };
   const retryLevel = () => {
     reset(true);
@@ -586,6 +708,16 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
         return c.ok ? (tryRun(c.action) ?? "ok") : c.error;
       },
       conquest: () => cqRef.current,
+      /** Conquest defences: compact summary + recent events (levels 2–3). */
+      defence: () => (defRef.current ? { ...defenceSummary(defRef.current), events: defRef.current.events.slice(-8), seq: defRef.current.seq } : null),
+      /** Dev only: let the defences choose an ability now (same validation an AI would go through). */
+      defenceChoose: (id: string) => {
+        const d = defRef.current;
+        if (!d) return "no defences";
+        const r = applyDefenceChoice(d, id, simNow(), "scripted");
+        if (r.ok) defRef.current = r.state;
+        return r.ok ? "ok" : r.error;
+      },
       people: () => ({ alive: people.alive }),
       strike: () => strikeInfo,
       target: () => target,
@@ -634,6 +766,8 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
     );
   }, [runAction]);
   const sceneStats = useCallback(() => apiRef.current?.stats() ?? null, []);
+  const getDefence = useCallback(() => defRef.current, []);
+  const getDestroyed = useCallback(() => live.current.destroyed, []);
 
   const level = intensity[selected];
   const lastRegion = sim.regions.length ? sim.regions[sim.regions.length - 1] : null;
@@ -649,8 +783,9 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
 
   return (
     <main className="gm-app fixed inset-0 overflow-hidden bg-[var(--gm-bg)] text-[var(--gm-text)]" onPointerDownCapture={() => audio.unlock()}>
-      {/* The planet is the interface. Everything else floats, small, at the edges. */}
-      <div className="absolute inset-0">
+      {/* The planet is the interface. Everything else floats, small, at the edges.
+          A new Conquest world fades up from the dark (the stage is rebuilt for it). */}
+      <div key={planetKind} className={`absolute inset-0 ${conquest && planetKind !== "earth" ? "gm-world-in" : ""}`}>
         {isCity ? (
           <CityStage
             key={`city-${quality}`}
@@ -666,7 +801,12 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
           />
         ) : (
           <SandboxStage
-            key={quality}
+            key={`${quality}-${planetKind}`}
+            planet={planetKind}
+            level={conquest ? cq.level : 1}
+            getDefence={getDefence}
+            getTime={simNow}
+            getDestroyed={getDestroyed}
             quality={quality}
             grid={grid}
             spin={spin}
@@ -715,7 +855,17 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
               </div>
               <div className="mt-1.5"><Meter value={cq.energy} max={cqDef.energy} label="Cosmic energy" tone="var(--gm-accent)" /></div>
             </div>
-          ) : (
+          ) : null}
+          {conquest && defHud && (
+            <div className="hidden w-28 sm:block">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="gm-label">Shield</span>
+                <span className="gm-value text-[12px]" style={{ color: SHIELD_TONE }}>{Math.round(defHud.shield)}</span>
+              </div>
+              <div className="mt-1.5"><Meter value={defHud.shield} label="Planetary shield" tone={SHIELD_TONE} /></div>
+            </div>
+          )}
+          {conquest ? null : (
             isCity ? (
               <div className="w-[5.5rem] sm:w-28">
                 <div className="flex items-baseline justify-between gap-2">
@@ -745,16 +895,26 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
         </div>
       </header>
       {conquest && (
-        <div className="pointer-events-none absolute inset-x-0 top-[max(62px,calc(env(safe-area-inset-top)+52px))] z-10 flex justify-center sm:hidden">
+        <div className="pointer-events-none absolute inset-x-0 top-[max(62px,calc(env(safe-area-inset-top)+52px))] z-10 flex items-center justify-center gap-4 sm:hidden">
           <Lives lives={cq.lives} />
+          {defHud && (
+            <div className="w-16" aria-label={`Shield ${Math.round(defHud.shield)} percent`}>
+              <Meter value={defHud.shield} label="Planetary shield" tone={SHIELD_TONE} />
+            </div>
+          )}
         </div>
       )}
+      {conquest && defHud && cq.status === "playing" && <DefenceStatus hud={defHud} />}
 
       {/* strike readout: the struck region or city place, and the structural damage done (no casualty figures) */}
       {strikeInfo && (
         <div
           key={strikeInfo.name}
-          className="gm-fade pointer-events-none absolute inset-x-0 top-[max(84px,calc(env(safe-area-inset-top)+74px))] z-10 flex justify-center sm:top-[92px]"
+          className={`gm-fade pointer-events-none absolute inset-x-0 z-10 flex justify-center ${
+            conquest && defHud && cq.status === "playing"
+              ? "top-[max(112px,calc(env(safe-area-inset-top)+102px))] sm:top-[100px]"
+              : "top-[max(84px,calc(env(safe-area-inset-top)+74px))] sm:top-[92px]"
+          }`}
           aria-live="polite"
         >
           <div className="flex items-baseline gap-3 text-center">
@@ -915,6 +1075,7 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
             selected={selected}
             onSelect={selectPower}
             affordable={conquest ? canPay : undefined}
+            resist={conquest && defHud ? defHud.resist : undefined}
             onForge={conquest ? undefined : () => setForgeOpen(true)}
           />
         </div>
@@ -948,4 +1109,33 @@ function MissionClock({ api, paused }: { api: React.RefObject<SandboxSceneApi | 
     return () => clearInterval(id);
   }, [api]);
   return <Readout label={paused ? "Holding" : "Mission time"} value={formatClock(t)} />;
+}
+
+/**
+ * Compact defence telemetry (Conquest levels 2–3): active planetary abilities with seconds left, orbital
+ * satellites still alive, and a permanent label that these defences are scripted rules, not AI.
+ */
+function DefenceStatus({ hud }: { hud: ReturnType<typeof defenceSummary> }) {
+  const sats = hud.level === 3 ? 4 : 0;
+  return (
+    <div className="pointer-events-none absolute inset-x-0 top-[max(84px,calc(env(safe-area-inset-top)+74px))] z-10 flex justify-center px-3 sm:top-[72px]">
+      <div className="flex max-w-full items-center gap-2.5 sm:gap-3" aria-label="Planetary defences">
+        {hud.active.map((a) => (
+          <span key={a.id} className="gm-label gm-pulse rounded-full px-2 py-0.5 text-[10px] text-white shadow-[inset_0_0_0_1px_rgb(143_227_255/0.45)]">
+            {ABILITY_SHORT[a.id] ?? DEFENCES[a.id].name} {Math.ceil(a.left)}
+          </span>
+        ))}
+        {sats > 0 && (
+          <span className="flex items-center gap-1" aria-label={`${hud.satellites} of ${sats} satellites`} title="Orbital satellites">
+            {Array.from({ length: sats }, (_, i) => (
+              <span key={i} className={`h-1.5 w-1.5 rotate-45 ${i < hud.satellites ? "bg-[#7dffb0]" : "bg-white/15"}`} />
+            ))}
+          </span>
+        )}
+        <span className="gm-label whitespace-nowrap text-[9px] text-[var(--gm-faint)]" title="Deterministic rules, not AI">
+          Scripted<span className="hidden sm:inline"> defences</span>
+        </span>
+      </div>
+    </div>
+  );
 }

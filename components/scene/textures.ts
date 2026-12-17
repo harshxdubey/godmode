@@ -6,6 +6,7 @@
 
 import { useEffect, useState } from "react";
 import * as THREE from "three";
+import { loadPlanetTextures, type PlanetKind } from "./planetLooks";
 
 export const TEXTURE_FILES = {
   day: "/textures/2k_earth_daymap.jpg",
@@ -124,16 +125,23 @@ export function loadEarthTextures(anisotropy: number): Promise<EarthTextures> {
 }
 
 export function useEarthTextures(anisotropy: number): EarthTextures | null {
-  const [textures, setTextures] = useState<EarthTextures | null>(null);
+  return useWorldTextures("earth", anisotropy);
+}
+
+/** Textures for any world: Earth's licensed maps, or a fictional world's procedural maps (both cached per page). */
+export function useWorldTextures(planet: PlanetKind, anisotropy: number): EarthTextures | null {
+  const [state, setState] = useState<{ key: string; tex: EarthTextures } | null>(null);
+  const key = `${planet}-${anisotropy}`;
   useEffect(() => {
     let alive = true;
-    loadEarthTextures(anisotropy).then((t) => {
-      if (alive) setTextures(t);
+    const p = planet === "earth" ? loadEarthTextures(anisotropy) : loadPlanetTextures(planet, anisotropy);
+    p.then((tex) => {
+      if (alive) setState({ key, tex });
     });
     return () => {
       alive = false; // shared textures are kept for the page's lifetime; nothing to dispose here
     };
-  }, [anisotropy]);
-  return textures;
+  }, [planet, anisotropy, key]);
+  return state && state.key === key ? state.tex : null; // never show the previous world's maps
 }
 

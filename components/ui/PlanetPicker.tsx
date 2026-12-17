@@ -2,6 +2,13 @@
 
 import { Icon } from "./Icon";
 import { CITIES, PLANETS } from "./planets";
+
+/**
+ * The Kalpa Sector city is hidden from the public build until its street layout and landmark placement
+ * are independently fictionalised (today only the names are fictional). Set NEXT_PUBLIC_SHOW_CITY=1
+ * (not a secret) to show it in a local/dev build. The dev hook can still select it for testing.
+ */
+const SHOW_CITY = process.env.NEXT_PUBLIC_SHOW_CITY === "1";
 import { Sheet } from "./Sheet";
 
 type TargetId = "earth" | "kalpa";
@@ -64,6 +71,7 @@ export function PlanetPicker({ onClose, current = "earth", onSelect }: Props) {
           />
         ))}
       </ul>
+      {SHOW_CITY && <>
       <div className="gm-label mt-5">Cities</div>
       <ul className="mt-1 divide-y divide-white/[0.06]">
         {CITIES.map((c) => (
@@ -79,6 +87,7 @@ export function PlanetPicker({ onClose, current = "earth", onSelect }: Props) {
           />
         ))}
       </ul>
+      </>}
     </Sheet>
   );
 }

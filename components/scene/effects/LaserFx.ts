@@ -7,6 +7,7 @@ import * as THREE from "three";
 import { SustainTracker } from "@/sandbox/actions";
 import type { Vec3 } from "@/sandbox/geo";
 import { SANDBOX_POWERS } from "@/sandbox/registry";
+import { SHIELD_RADIUS } from "./fxUtils";
 import type { EffectsEngine } from "./EffectsEngine";
 import { rand } from "./fxUtils";
 
@@ -175,7 +176,9 @@ export class LaserFx {
     }
 
     // ---- beam geometry: from an orbital point off the upper-right of the view down to the contact ----
-    fx.surfacePoint(this.cur, surface, this.target, 1.002);
+    // (a Conquest shield stops the beam at the shield line: no surface damage underneath)
+    const shielded = fx.damage.blocks("laser");
+    fx.surfacePoint(this.cur, surface, this.target, shielded ? SHIELD_RADIUS : 1.002);
     this.cam.copy(camera.position);
     fx.group.worldToLocal(this.cam);
     const right = this.tmp.set(1, 0, 0).applyQuaternion(camera.quaternion);
@@ -216,6 +219,7 @@ export class LaserFx {
       }
     }
     fx.addRumble(0.004);
+    if (shielded) return;
 
     // ---- persistent molten trail: bounded spacing and rate ----
     const radius = SANDBOX_POWERS.laser.craterRadius * (0.7 + 0.3 * o.intensity);

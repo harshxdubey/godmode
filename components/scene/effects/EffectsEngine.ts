@@ -9,6 +9,7 @@
 //   instanced debris, flashes, camera shake, a timed scheduler and an optional gravitational attractor.
 // - Power-specific visuals live in LaserFx / BlackHoleFx / MeltdownFx / IceFx / DestructionFx.
 
+import { INTERCEPT_RADIUS, SHIELD_RADIUS } from "./fxUtils";
 import * as THREE from "three";
 import type { Vec3 } from "@/sandbox/geo";
 import { EventScheduler } from "@/sandbox/scheduler";
@@ -35,7 +36,15 @@ export const ENGINE_BUDGETS: Record<"low" | "high", EngineBudget> = {
 export interface ImpactEvent {
   id: string;
   dir: Vec3;
+  /** Conquest defences: where the rock ended (surface = normal impact) and the damage multiplier. */
+  outcome: "surface" | "shield" | "intercept" | "deflect";
+  scale: number;
 }
+
+/** Conquest defences decide what happens to an incoming rock (null in Free Destruction = always the surface). */
+export type ImpactGate = (power: "asteroid" | "meteor_shower", dir: Vec3, id: string) => { outcome: ImpactEvent["outcome"]; scale: number };
+
+export { INTERCEPT_RADIUS, SHIELD_RADIUS } from "./fxUtils";
 
 /** Sound / UI cues emitted by the engine (the audio layer listens; nothing here plays sound). */
 export type FxEvent =
@@ -52,7 +61,9 @@ export type FxEvent =
   | "meltdown_start"
   | "meltdown_end"
   | "destruction_start"
-  | "destruction_climax";
+  | "destruction_climax"
+  | "shield_hit"
+  | "intercept";
 
 /** Particle kinds: 0 fire, 1 spark, 2 trail ember, 3 accretion, 4 steam, 5 frost. */
 export type Kind = 0 | 1 | 2 | 3 | 4 | 5;
@@ -72,6 +83,8 @@ interface Asteroid {
   spin: THREE.Vector3;
   small: boolean;
   onImpact: (e: ImpactEvent) => void;
+  /** Gate decision, taken once as the rock reaches the defence line (null = not yet). */
+  gated: { outcome: ImpactEvent["outcome"]; scale: number } | null;
 }
 
 interface Flash {
@@ -199,6 +212,9 @@ export class EffectsEngine {
   private s = new THREE.Vector3();
   private tmpV = new THREE.Vector3();
 
+  /** Conquest defences (null in Free Destruction). */
+  gate: ImpactGate | null = null;
+
   constructor(damage: DamageField, budget: EngineBudget) {
     this.damage = damage;
     this.budget = budget;
@@ -264,7 +280,7 @@ export class EffectsEngine {
       this.group.add(mesh, glow, line);
       this.asteroids.push({
         mesh, glow, line, active: false, id: "", dir: new THREE.Vector3(), radius: 0, size: 1, start: new THREE.Vector3(),
-        t: 0, duration: 1, spin: new THREE.Vector3(), small: false, onImpact: () => {},
+        t: 0, duration: 1, spin: new THREE.Vector3(), small: false, onImpact: () => {}, gated: null,
       });
     }
     for (let i = 0; i < budget.flashes; i++) {
@@ -366,6 +382,7 @@ export class EffectsEngine {
     a.id = opts.id;
     a.dir.set(...opts.dir).normalize();
     a.radius = opts.radius;
+    a.gated = null;
     a.small = small;
     a.size = opts.size ?? 1;
     a.onImpact = (e) => {
@@ -622,12 +639,36 @@ export class EffectsEngine {
       for (let i = 0; i < emit && dt > 0; i++) {
         this.spawn(2, a.mesh.position, this.v2.set(rand(-0.05, 0.05), rand(-0.05, 0.05), rand(-0.05, 0.05)), rand(0.25, 0.55), rand(0.035, 0.07) * (a.small ? 0.7 : 1));
       }
+      // Conquest defences: decide once as the rock reaches the defence line; blocked rocks burst in the air
+      const alt = a.mesh.position.length();
+      if (this.gate && !a.gated && alt <= INTERCEPT_RADIUS + 0.04) {
+        a.gated = this.gate(a.small ? "meteor_shower" : "asteroid", [a.dir.x, a.dir.y, a.dir.z], a.id);
+      }
+      const g = a.gated;
+      if (g && g.outcome !== "surface" && alt <= (g.outcome === "intercept" ? INTERCEPT_RADIUS : SHIELD_RADIUS)) {
+        a.active = false;
+        a.mesh.visible = a.glow.visible = a.line.visible = false;
+        this.airburst(a, g);
+        continue;
+      }
       if (a.t >= 1) {
         a.active = false;
         a.mesh.visible = a.glow.visible = a.line.visible = false;
         this.impact(a, target);
       }
     }
+  }
+
+  /** A rock stopped by the shield, the kinetic deflector or a satellite: bursts in the air, no crater. */
+  private airburst(a: Asteroid, g: { outcome: ImpactEvent["outcome"]; scale: number }) {
+    const p = this.v3.copy(a.mesh.position);
+    const normal = this.v2.copy(p).normalize();
+    this.explosion(p, normal, (a.small ? 0.3 * a.size : 0.7) * (g.outcome === "intercept" ? 0.8 : 1));
+    const color = g.outcome === "deflect" ? "#ffd27a" : g.outcome === "intercept" ? "#ff7a5c" : "#8fe3ff";
+    this.flash(p, a.small ? 0.35 : 0.9, 0.35, color);
+    this.addShake(a.small ? 0.006 : 0.015);
+    this.emit(g.outcome === "intercept" ? "intercept" : "shield_hit");
+    a.onImpact({ id: a.id, dir: [a.dir.x, a.dir.y, a.dir.z], outcome: g.outcome, scale: 0 });
   }
 
   private impact(a: Asteroid, targetGroup: THREE.Vector3) {
@@ -647,7 +688,7 @@ export class EffectsEngine {
     }
     this.addShake(a.small ? 0.015 : 0.04);
     this.emit(a.small ? "impact_small" : "impact");
-    a.onImpact({ id: a.id, dir });
+    a.onImpact({ id: a.id, dir, outcome: "surface", scale: a.gated?.scale ?? 1 });
   }
 
   private updateParticles(dt: number) {

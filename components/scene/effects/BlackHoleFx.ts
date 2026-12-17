@@ -181,6 +181,7 @@ export class BlackHoleFx {
       fx.addRumble(0.006 * k);
       // tidal scars under the hole
       this.burnClock += dt;
+      if (this.burnClock > 0.4 && fx.damage.blocks("black_hole")) this.burnClock = 0; // the shield takes the pull
       if (this.burnClock > 0.4) {
         // tidal erosion of the facing side: permanent, cumulative; deep enough → crust torn away
         fx.damage.addErosion(

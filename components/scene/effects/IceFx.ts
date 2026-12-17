@@ -5,6 +5,7 @@
 import * as THREE from "three";
 import type { Vec3 } from "@/sandbox/geo";
 import type { EffectsEngine } from "./EffectsEngine";
+import { SHIELD_RADIUS } from "./fxUtils";
 import { dirAround, rand } from "./fxUtils";
 
 const SPREAD_SECONDS = 2.6;
@@ -32,6 +33,13 @@ export class IceFx {
   freeze(dir: Vec3, radius: number, surface: THREE.Object3D): number {
     const fx = this.fx;
     if (fx.destroyed) return 0;
+    if (fx.damage.blocks("freeze")) {
+      // the shield takes the cold: a frost flash at the shield line, no surface ice
+      const at = fx.surfacePoint(new THREE.Vector3(...dir).normalize(), surface, this.tmp, SHIELD_RADIUS);
+      fx.flash(at, 0.8, 0.5, "#cfeeff");
+      fx.emit("shield_hit");
+      return 0;
+    }
     const quenched = fx.damage.addFreeze(dir, radius, fx.simTime, SPREAD_SECONDS, 1);
     // flash-freezing shatters the crust: a cracked, sunken ice field
     fx.damage.addFractures(dir, radius * 0.85, 0.5, 0.025);

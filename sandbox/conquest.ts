@@ -5,9 +5,10 @@
 //   cosmic energy per attempt · energy cost per power · three campaign lives · win / lose ·
 //   level unlocking · score · 1–3 stars.
 //
-// Planetary defences (levels 2–3) will plug in through `LevelDef.defences` — a bounded registry of
-// legal responses that a future AI may choose from. Level 1 has none ("minimal resistance").
+// Planetary defences (levels 2–3) come from the shared registry in `sandbox/defences.ts` (shields,
+// adaptive resistance, satellites, timed abilities). Level 1 has none ("minimal resistance").
 
+import { LEVEL_DEFENCES, type DefenceId } from "./defences";
 import { SANDBOX_POWERS, SANDBOX_POWER_IDS, intensityFactor, type SandboxPowerId } from "./registry";
 
 export type LevelId = 1 | 2 | 3;
@@ -16,6 +17,8 @@ export interface LevelDef {
   id: LevelId;
   name: string;
   planet: "earth" | "mars_like" | "alien";
+  /** Display name of the world (levels 2–3 are fictional). */
+  planetName: string;
   /** One line shown before the attempt starts. */
   brief: string;
   /** Short tip (discovering weaknesses is part of the fun). */
@@ -24,10 +27,15 @@ export interface LevelDef {
   energy: number;
   /** Fraction of the energy budget left over for 3 and 2 stars (any win = at least 1 star). */
   stars: { three: number; two: number };
-  /** Playable in this build. Levels 2–3 are designed but not built yet. */
+  /** Playable in this build. */
   available: boolean;
-  /** Defence ids from the (future) planetary defence registry. Empty = no resistance. */
-  defences: string[];
+  /** Defence ids from the shared registry (sandbox/defences.ts). Empty = no resistance. */
+  defences: DefenceId[];
+}
+
+function defencesOf(level: 2 | 3): DefenceId[] {
+  const c = LEVEL_DEFENCES[level]!;
+  return [...c.passives, ...c.abilities];
 }
 
 export const CONQUEST_LEVELS: Record<LevelId, LevelDef> = {
@@ -35,6 +43,7 @@ export const CONQUEST_LEVELS: Record<LevelId, LevelDef> = {
     id: 1,
     name: "The First Collapse",
     planet: "earth",
+    planetName: "Earth",
     brief: "Destroy Earth before your cosmic energy runs out.",
     tip: "Ice and fire react. Freeze a fresh crater.",
     energy: 1080,
@@ -46,23 +55,25 @@ export const CONQUEST_LEVELS: Record<LevelId, LevelDef> = {
     id: 2,
     name: "The Last Defence",
     planet: "mars_like",
-    brief: "A shielded red world that learns from your attacks.",
-    tip: "Find the gaps in its shields.",
-    energy: 1260,
-    stars: { three: 0.3, two: 0.12 },
-    available: false,
-    defences: ["impact_shield", "heat_resistance", "shield_recharge"],
+    planetName: "Cindra",
+    brief: "A shielded red world that adapts to your attacks.",
+    tip: "Ice shatters shields. The core has no shield.",
+    energy: 1700,
+    stars: { three: 0.2, two: 0.08 },
+    available: true,
+    defences: defencesOf(2),
   },
   3: {
     id: 3,
     name: "The Immortal World",
     planet: "alien",
-    brief: "Regenerating shields and orbital defence satellites.",
-    tip: "Take out the satellites first.",
-    energy: 1440,
-    stars: { three: 0.3, two: 0.12 },
-    available: false,
-    defences: ["regen_shield", "orbital_satellite", "meteor_deflector", "heat_resistance"],
+    planetName: "Nyxara",
+    brief: "Regenerating shields, orbital satellites, adaptive defences.",
+    tip: "Meteors shred satellites. Never repeat yourself.",
+    energy: 1950,
+    stars: { three: 0.12, two: 0.05 },
+    available: true,
+    defences: defencesOf(3),
   },
 };
 

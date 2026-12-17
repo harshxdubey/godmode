@@ -12,6 +12,9 @@ import { SandboxEffects, type SandboxSceneApi } from "@/components/scene/effects
 import PlanetScene from "@/components/scene/PlanetScene";
 import type { AimHandler, SurfaceHit } from "@/components/scene/Earth";
 import type { PlanetDamage } from "@/sandbox/planetDamage";
+import type { DefenceState } from "@/sandbox/defences";
+import type { PlanetKind } from "@/components/scene/planetLooks";
+import { DefenceLayer } from "@/components/scene/defence/DefenceLayer";
 
 interface Props {
   quality: Quality;
@@ -25,6 +28,13 @@ interface Props {
   onFx: (e: FxEvent) => void;
   bloom: boolean;
   spin?: boolean;
+  /** Which world (Earth in Free Destruction and Conquest level 1; fictional worlds for levels 2–3). */
+  planet?: PlanetKind;
+  /** Conquest level (defence visuals for 2–3) and per-frame getters for the defence state. */
+  level?: 1 | 2 | 3;
+  getDefence?: () => DefenceState | null;
+  getTime?: () => number;
+  getDestroyed?: () => boolean;
 }
 
 const FIELD_BUDGETS = {
@@ -32,7 +42,9 @@ const FIELD_BUDGETS = {
   high: { craters: 32, burns: 64, freezes: 16 },
 } as const;
 
-export default function SandboxStage({ quality, grid, timeScale, recenterToken, onSurfaceTap, onReady, onAim, onFx, bloom, spin = true }: Props) {
+export default function SandboxStage({
+  quality, grid, timeScale, recenterToken, onSurfaceTap, onReady, onAim, onFx, bloom, spin = true, planet = "earth", level = 1, getDefence, getTime, getDestroyed,
+}: Props) {
   // One set of GPU resources per quality level (the parent remounts this component on change).
   const [damage] = useState(() => new DamageField(FIELD_BUDGETS[quality], grid));
   const [engine] = useState(() => new EffectsEngine(damage, ENGINE_BUDGETS[quality]));
@@ -55,6 +67,7 @@ export default function SandboxStage({ quality, grid, timeScale, recenterToken, 
       recenterToken={recenterToken}
       onAim={onAim}
       spin={spin}
+      planet={planet}
       fallback={
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-8 text-center">
           <span className="gm-label">No 3D graphics</span>
@@ -63,6 +76,9 @@ export default function SandboxStage({ quality, grid, timeScale, recenterToken, 
       }
     >
       <SandboxEffects engine={engine} damage={damage} timeScale={timeScale} onReady={onReady} onFx={onFx} />
+      {(level > 1 || planet !== "earth") && getDefence && getTime && getDestroyed && (
+        <DefenceLayer planet={planet} level={level} getDefence={getDefence} getTime={getTime} getDestroyed={getDestroyed} />
+      )}
       {bloom && quality === "high" && <Bloom />}
     </PlanetScene>
   );

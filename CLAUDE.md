@@ -38,6 +38,10 @@ Persistent instructions for Claude Code in this repository. Read this first in e
   (owned by `SandboxApp`, survives quality changes, cleared only by reset). Effects stamp it through
   `DamageField` (`addCrater/addTrench/addErosion/addFractures/addFreeze`). Live uniform lists are temporary heat
   only. Never allocate a texture/mesh per attack; never read GPU data back per frame.
+- **Planetary defences (Milestone 2):** all rules in `sandbox/defences.ts` (pure). Abilities are used ONLY through
+  `legalDefenceChoices()` → `applyDefenceChoice()`; an AI may propose an id, never numbers. Defences can never heal,
+  exceed the shield max or regeneration budget, or block the core meltdown. Today a scripted director picks (HUD says
+  "Scripted"). Visuals in `components/scene/defence/`; balance harness `sandbox/balance.ts` + `tests/defences.test.ts`.
 - **Phase 4 AI provider:** Gemini (`@google/genai`, free tier). Env: `AI_PROVIDER`, `GEMINI_API_KEY`, `GEMINI_MODEL`.
   Never ask for the key in chat; no paid tools/billing without the owner's permission.
 

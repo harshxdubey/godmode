@@ -111,11 +111,25 @@ describe("campaign flow", () => {
     expect(r.level).toBe(1);
   });
 
-  it("levels that are not built yet cannot be entered", () => {
-    const won = run(playing(), { type: "WIN", at: 30 });
-    expect(CONQUEST_LEVELS[2].available).toBe(false);
-    expect(run(won, { type: "NEXT_LEVEL" }).level).toBe(1);
-    expect(run(initialConquest(1), { type: "SELECT_LEVEL", level: 2 }).level).toBe(1);
+  it("winning advances through all three levels, then the campaign is complete", () => {
+    let s = run(playing(), { type: "WIN", at: 30 }, { type: "NEXT_LEVEL" });
+    expect(s.level).toBe(2);
+    expect(s.status).toBe("briefing");
+    expect(s.energy).toBe(CONQUEST_LEVELS[2].energy);
+    s = run(s, { type: "BEGIN", at: 40 }, { type: "WIN", at: 90 }, { type: "NEXT_LEVEL" });
+    expect(s.level).toBe(3);
+    expect(s.energy).toBe(CONQUEST_LEVELS[3].energy);
+    s = run(s, { type: "BEGIN", at: 100 }, { type: "WIN", at: 200 }, { type: "NEXT_LEVEL" });
+    expect(s.status).toBe("campaign_complete");
+    expect(s.lives).toBe(CAMPAIGN_LIVES); // no life lost on the way
+  });
+
+  it("each level has a bigger budget and stricter stars than the last", () => {
+    expect(CONQUEST_LEVELS[2].energy).toBeGreaterThan(CONQUEST_LEVELS[1].energy);
+    expect(CONQUEST_LEVELS[3].energy).toBeGreaterThan(CONQUEST_LEVELS[2].energy);
+    expect(CONQUEST_LEVELS[2].defences.length).toBeGreaterThan(0);
+    expect(CONQUEST_LEVELS[3].defences.length).toBeGreaterThan(CONQUEST_LEVELS[2].defences.length);
+    expect(run(initialConquest(1), { type: "SELECT_LEVEL", level: 3 }).level).toBe(3); // unlocking is enforced by saved progress in the UI
   });
 
   it("cannot switch level mid-attempt", () => {

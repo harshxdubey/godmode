@@ -168,12 +168,13 @@ export class CityRenderer {
     const L = this.model.layout;
     const { x0, x1, z0, z1 } = L.bounds;
     return {
+      setDefences() {}, // the city has no planetary defences
       launchAsteroid(id, dir, radius, onImpact) {
         const { x, z } = dirToCity(dir);
         const r = radiusToMetres(radius);
         return fx.launch(x, z, r, false, () => {
           fx.impact(x, z, r, false, isWater(x, z));
-          onImpact({ id, dir });
+          onImpact({ id, dir, outcome: "surface", scale: 1 });
         });
       },
       launchShower(_id, plan, radius, onImpact) {
@@ -183,7 +184,7 @@ export class CityRenderer {
             const r = radiusToMetres(radius) * m.size;
             const land = () => {
               fx.impact(c.x, c.z, r, true, isWater(c.x, c.z));
-              onImpact(i, m.dir);
+              onImpact(i, m.dir, { id: `${i}`, dir: m.dir, outcome: "surface", scale: 1 });
             };
             if (!fx.launch(c.x, c.z, r, true, land, m.size)) land();
           });

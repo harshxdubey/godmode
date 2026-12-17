@@ -14,7 +14,8 @@ import { CameraRig } from "./CameraRig";
 import type { DamageField } from "./damage/DamageField";
 import { Earth, SUN_DIR, type AimHandler, type SurfaceHit } from "./Earth";
 import { PlanetContext } from "./PlanetContext";
-import { useEarthTextures } from "./textures";
+import { PLANET_LOOKS, type PlanetKind } from "./planetLooks";
+import { useWorldTextures } from "./textures";
 
 export interface PlanetSceneProps {
   /** 0–100 from the engine. Drives a subtle visual damage tint only. */
@@ -38,6 +39,8 @@ export interface PlanetSceneProps {
   onAim?: AimHandler | null;
   /** Debug: hold the planet's spin. */
   spin?: boolean;
+  /** Which world to render (Earth by default; fictional Conquest worlds for levels 2–3). */
+  planet?: PlanetKind;
 }
 
 class SceneErrorBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
@@ -54,12 +57,12 @@ class SceneErrorBoundary extends Component<{ fallback: ReactNode; children: Reac
 }
 
 function PlanetSceneInner({
-  health, quality, fallback, children, fill, damageField, timeScale = 1, onSurfaceTap, recenterToken = 0, onAim = null, spin = true,
+  health, quality, fallback, children, fill, damageField, timeScale = 1, onSurfaceTap, recenterToken = 0, onAim = null, spin = true, planet = "earth",
 }: PlanetSceneProps) {
   const webgl = useWebGLSupport();
   const reducedMotion = useReducedMotion();
   const preset = QUALITY_PRESETS[quality];
-  const textures = useEarthTextures(preset.anisotropy);
+  const textures = useWorldTextures(planet, preset.anisotropy);
   const damage = Math.max(0, Math.min(1, 1 - health / 100));
   const surfaceRef = useRef<THREE.Mesh>(null);
   const rootRef = useRef<THREE.Group>(null);
@@ -97,6 +100,7 @@ function PlanetSceneInner({
                   timeScale={timeScale}
                   onSurfaceTap={onSurfaceTap}
                   onAim={onAim}
+                  look={PLANET_LOOKS[planet]}
                 />
               )}
               {textures && children}

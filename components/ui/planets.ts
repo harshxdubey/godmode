@@ -39,7 +39,7 @@ export const PLANETS: PlanetEntry[] = [
 ];
 
 export interface CityEntry {
-  id: "bangalore";
+  id: "kalpa";
   name: string;
   swatch: string;
   stats: { label: string; value: string; unit?: string }[];
@@ -48,11 +48,11 @@ export interface CityEntry {
 /** City-scale targets (Free Destruction). Layout inspired by the real area; not survey-accurate. */
 export const CITIES: CityEntry[] = [
   {
-    id: "bangalore",
-    name: "Bangalore Strike Zone",
+    id: "kalpa",
+    name: "Kalpa Sector",
     swatch: "linear-gradient(145deg, #1b2230 0%, #2b3442 45%, #4da8ff 140%)",
     stats: [
-      { label: "Centre", value: "Mesa School of Business" },
+      { label: "Centre", value: "Aurora Institute" },
       { label: "Zone", value: "2.4", unit: "km" },
     ],
   },

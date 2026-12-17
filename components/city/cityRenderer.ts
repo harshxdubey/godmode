@@ -5,7 +5,7 @@
 import * as THREE from "three";
 import type { FxEvent } from "@/components/scene/effects/EffectsEngine";
 import type { SandboxSceneApi } from "@/components/scene/effects/SandboxEffects";
-import { isWater } from "@/sandbox/city/bangaloreLayout";
+import { isWater } from "@/sandbox/city/sectorLayout";
 import { cityToDir, dirToCity, radiusToMetres, uvToCity } from "@/sandbox/city/cityFrame";
 import type { CityModel } from "@/sandbox/city/cityModel";
 import { makeBuildings, writeBuildings } from "./cityBuildings";
@@ -13,7 +13,7 @@ import { CityFx } from "./cityFx";
 import { encodeDamage, makeDamageTexture, makeGroundMaterial, paintBaseMap } from "./cityGround";
 
 export const SUN = new THREE.Vector3(-0.75, 0.42, 0.35).normalize(); // low, warm, from the west: dusk over the city
-/** Camera offset from the target at the default view (tilted top-down, looking north up Bannerghatta Road). */
+/** Camera offset from the target at the default view (tilted top-down, looking north up Spine Road). */
 export const VIEW = new THREE.Vector3(-246, 923, 1156);
 
 export class CityRenderer {

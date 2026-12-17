@@ -3,7 +3,7 @@
 // scorch, freeze and melt the terrain.
 
 import * as THREE from "three";
-import type { CityLayout, P2, Road } from "@/sandbox/city/bangaloreLayout";
+import type { CityLayout, P2, Road } from "@/sandbox/city/sectorLayout";
 import { CityModel, GROUND_N, MAX_GROUND_DEPTH, MAX_RIM } from "@/sandbox/city/cityModel";
 
 const MAP_PX = 2048;
@@ -58,14 +58,14 @@ export function paintBaseMap(L: CityLayout): THREE.CanvasTexture {
   const order: Road["cls"][] = ["collector", "major", "arterial"];
   for (const cls of order) for (const r of L.roads.filter((x) => x.cls === cls)) line(r, "#0f1012", 3); // kerb shadow
   for (const cls of order) for (const r of L.roads.filter((x) => x.cls === cls)) line(r, cls === "arterial" ? "#1b1d20" : "#18191c");
-  // lane markings and the Bannerghatta median
+  // lane markings and the Spine Road median
   for (const r of L.roads.filter((x) => x.cls !== "collector")) {
     g.setLineDash([10 * sx, 9 * sx]);
     line({ ...r, width: 0.35 }, "rgba(220,220,210,0.22)");
     g.setLineDash([]);
     if (r.cls === "arterial") line({ ...r, width: 3 }, "#22301f");
   }
-  // Mesa campus: the one highlighted place on the map (mission-control accent)
+  // Aurora Institute campus: the one highlighted place on the map (mission-control accent)
   const campus = L.areas.find((a) => a.kind === "campus");
   if (campus) {
     g.strokeStyle = "rgba(77,168,255,0.75)";
@@ -168,7 +168,7 @@ export function makeGroundMaterial(base: THREE.Texture, damage: THREE.Texture, s
         /* glsl */ `#include <map_fragment>
         vec4 dmg = texture2D(uDamage, vDUv);
         float n1 = gn(vDUv * 900.0), n2 = gn(vDUv * 220.0 + 7.0);
-        // exposed earth in craters: red-brown laterite (Bangalore soil), darker rock deeper down
+        // exposed earth in craters: red-brown laterite (Deccan soil), darker rock deeper down
         float dug = smoothstep(1.5, 6.0, vDepth);
         vec3 soil = mix(vec3(0.33, 0.16, 0.09), vec3(0.16, 0.11, 0.09), smoothstep(8.0, 40.0, vDepth)) * (0.75 + 0.5 * n1);
         diffuseColor.rgb = mix(diffuseColor.rgb, soil, dug);

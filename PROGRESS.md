@@ -15,12 +15,57 @@ Only real, observed evidence goes here. Nothing in this file is simulated.
 | Real-world population + regional voices | ✅ Deployed (auto-deploy rule) | 16 Dec 2026 |
 | Voices replaced by havoc sounds + news sting | ✅ Deployed (auto-deploy rule) | 16 Dec 2026 |
 | Deeper damage + 3× tougher planet | ✅ Deployed (auto-deploy rule) | 16 Dec 2026 |
-| Bangalore Strike Zone — first playable city | ✅ Deployed (auto-deploy rule); awaiting owner review | 17 Dec 2026 |
+| Bangalore Strike Zone — first playable city (now the fictional Kalpa Sector) | ✅ Deployed (auto-deploy rule) | 17 Dec 2026 |
+| Milestone 1 · Critical fixes (atomic energy, blank planet, fictional city, structural stats, environmental sound) | ✅ Deployed (auto-deploy rule); awaiting owner review | 17 Dec 2026 |
 | Conquest L2–L3 + planetary defences | ⏳ Waits for owner's Level 1 playtest | — |
 | 4 · Runtime AI (Gemini) — defence choice, Power Forge | ⏳ Later (old CHAOS opponent plan cancelled) | — |
 | 5 · Deploy core | ⏳ Not started (needs approval) | — |
 | 6 · User testing | ⏳ Not started | — |
 | 7 · Stretch modes | ⏳ Not started | — |
+
+---
+
+## Milestone 1 · Critical fixes — 17 Dec 2026
+
+City-map expansion is frozen (owner/planner decision). Graphics, destruction engine, six powers, sound, design and
+mobile controls preserved.
+
+**1. Simultaneous-attack energy bug — fixed.** Cause: `tryRun` checked energy against a React-state copy that only
+updates after a render, so several attacks in the same instant all saw the same balance. Fix: Conquest state is a
+synchronous store (`cqRef` + `setCq`, every dispatch applies `conquestReducer` immediately). New reducer actions:
+`CHARGE` (atomic check-and-deduct; returns the same object when refused) and `REFUND` (an attack whose launch was
+refused gets its energy back). Laser per-second drain and the out-of-options check read the same store.
+- Unit tests: two same-instant attacks with energy for one → `[true, false]`, 10 left; CHARGE never below zero /
+  refused outside an attempt; REFUND capped at the level's energy.
+- Real app (dev, built-in browser, Level 1): 60 asteroid calls in one JS tick from 1080 energy → 32 launched, the rest
+  refused by the in-flight limit and refunded; spent exactly 960 (32 × 30). Then 60 calls in one tick with 120 left →
+  exactly 4 launched, energy 0, "Not enough energy" for the other 56.
+
+**2. Blank planet — reproduced and fixed.** Reproduced by hot-reloading `components/scene/textures.ts`: planet and stars
+vanished for a few seconds. Cause: every rebuild of the 3D view (quality switch, returning from the city, hot reload)
+re-downloaded and decoded all three Earth maps and drew nothing until they arrived (on a slow phone this can look like a
+permanently blank planet). Fix: Earth textures load once per page and are shared (`loadEarthTextures` cache). After the
+fix: switching city → Earth showed the full planet 0.8 s later (screenshot). Not verified: a real slow phone network.
+
+**3. Fictional city.** "Bangalore Strike Zone" → **Kalpa Sector**, a fictional Bengaluru-inspired district. All real
+names replaced: Aurora Institute, Twin Spires, Orbit Hotel, Loom Works, Lotus Academy, Mirror Lake, West Lake, Banyan
+Towers, Spine Road, Ring Road, Old Town, Tamarind Hill and so on. Honest note: the road/lake geometry was originally
+sketched from the owner's satellite screenshot; only names changed, the layout is unchanged. Older docs/briefs
+(`docs/CHATGPT_BRIEF_BANGALORE_V1.md`, `docs/bangalore-screens/`) are historical records and still use the old names.
+
+**4. No casualty statistics.** The city model has no people. City HUD: **Structure** (% building volume standing),
+**Roads** (infrastructure integrity: road/street ground cells, damage from craters, melt, scorch, ice), lower-left
+**Damaged x / 12,980** and **Collapsed**. Strike readout: place + "N buildings hit / M collapsed". Earth: the per-country
+casualty readout is gone (now region name + strike count); the global Population counter of the planet sim remains.
+
+**5. Environmental sound only.** The crowd-roar noise band (voice-range 380–620 Hz) is replaced with a deep structural
+rumble and debris/glass bursts. Kept: horns, sirens, fire brigade, car alarms, news sting. No speech or human sounds
+anywhere (searched the audio code).
+
+**Checks (actual):** tests 91/91 (6 files; +3 atomic-energy, +1 no-people city test; city tests updated), typecheck 0,
+lint 0, production build OK. Dev browser: asteroid on Aurora Institute → Structure 99.4, Roads 99.0, 152 damaged / 13
+collapsed; meteor shower on Twin Spires → "Twin Spires destroyed.", readout "29 buildings hit / 6 collapsed", havoc
+sound played (counter), no console errors.
 
 ---
 
@@ -201,7 +246,7 @@ sheet; phone emulation 375×812: mission briefing, Conquest HUD, a real tap spen
 step 1→2 advanced on a real tap, 2→3 on a real power change. Screenshots: `docs/ui-redesign-screens/`.
 
 **Issues found and fixed:** custom classes overrode Tailwind utilities (moved into `@layer components`); cramped mobile
-telemetry; active aim mode not highlighted. **Seen once, not fixed:** after a dev hot-reload the planet stayed blank until
+telemetry; active aim mode not highlighted. **Seen once (fixed 17 Dec, Milestone 1):** after a dev hot-reload the planet stayed blank until
 a normal reload (dev-only; a clean load always drew correctly).
 
 **Deployed (owner said "Yes, deploy"):** Vercel production deployment `godmode-ergfpixy0-harsh-43bb.vercel.app`
@@ -243,7 +288,7 @@ has no energy, no Conquest UI, AI tab still present.
 
 **Not verified / limitations:** no human playtest yet (the "fun" judgement needs the owner); not tested on a real
 phone this round; Levels 2–3 and planetary defences not built; no AI involved anywhere in Conquest; two actions in the
-same instant could both pass the affordability check (energy is clamped at 0, so no negative balance).
+same instant could both pass the affordability check (energy is clamped at 0, so no negative balance). **Fixed 17 Dec (Milestone 1): atomic CHARGE.**
 Screenshots: `docs/conquest-screens/`.
 
 ---

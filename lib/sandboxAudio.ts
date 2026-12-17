@@ -225,9 +225,10 @@ export class SandboxAudio {
   played = { havoc: 0, fireTrucks: 0, news: 0 };
 
   /**
-   * The sound of havoc after a strike on a populated place (all synthesised, no speech, no recordings):
-   * crowd roar, the region's street traffic (dense car horns / US sirens / European hi-lo), fire-brigade
-   * trucks with air horns, car alarms. `amount` 0–1 scales with the number of people hit.
+   * Cinematic environmental sound after a strike on a built-up place (all synthesised; no voices, speech or
+   * human sounds of any kind): collapsing-structure rumble and falling debris, the region's street traffic
+   * (dense car horns / US sirens / European hi-lo), fire-brigade trucks with air horns, car alarms.
+   * `amount` 0–1 scales with how much was hit.
    */
   city(style: CityStyle, amount: number) {
     const c = this.ctx;
@@ -236,7 +237,11 @@ export class SandboxAudio {
     const t = c.currentTime + 0.05;
     const fresh = t > this.cityUntil;
     if (fresh) {
-      this.noiseSweep(t, 3.2, 380, 620, 0.07 * a, "bandpass", 0.8, true); // distant crowd roar
+      this.noiseSweep(t, 3.4, 140, 45, 0.11 * a, "lowpass", 0.7, true); // structures settling: deep rumble
+      for (let k = 0; k < 7; k++) {
+        // falling debris and glass: short bright noise bursts scattered over two seconds
+        this.noiseSweep(t + 0.15 + Math.random() * 2, 0.08 + Math.random() * 0.12, 3200, 1800, 0.025 * a, "highpass", 0.7);
+      }
       this.cityUntil = t + 3;
     }
     const horns = style === "horns" ? (fresh ? 8 : 3) : fresh ? 3 : 1;
@@ -432,8 +437,8 @@ export class SandboxAudio {
     this.loops.delete(name);
   }
 
-  /** Generic sustained voice: sources → filter → gain, with fade in/out. */
-  private voice(build: (out: AudioNode) => AudioScheduledSourceNode[], level: number, fadeIn = 0.08): Loop {
+  /** Generic sustained sound: sources → filter → gain, with fade in/out. */
+  private sustain(build: (out: AudioNode) => AudioScheduledSourceNode[], level: number, fadeIn = 0.08): Loop {
     const c = this.ctx!;
     const g = c.createGain();
     g.gain.setValueAtTime(0.0001, c.currentTime);
@@ -459,7 +464,7 @@ export class SandboxAudio {
 
   private laserLoop(): Loop {
     const c = this.ctx!;
-    return this.voice((out) => {
+    return this.sustain((out) => {
       const f = c.createBiquadFilter();
       f.type = "bandpass";
       f.frequency.value = 1400;
@@ -490,7 +495,7 @@ export class SandboxAudio {
 
   private blackHoleLoop(): Loop {
     const c = this.ctx!;
-    return this.voice((out) => {
+    return this.sustain((out) => {
       const a = c.createOscillator();
       a.frequency.value = 38;
       const b = c.createOscillator();
@@ -515,7 +520,7 @@ export class SandboxAudio {
 
   private meltdownLoop(): Loop {
     const c = this.ctx!;
-    return this.voice((out) => {
+    return this.sustain((out) => {
       const n = this.noiseSource(true);
       const f = c.createBiquadFilter();
       f.type = "lowpass";
@@ -548,7 +553,7 @@ export class SandboxAudio {
   /** Quiet deep-space bed: two detuned low tones and breathing filtered noise. */
   private startAmbience() {
     const c = this.ctx!;
-    this.ambience = this.voice((out) => {
+    this.ambience = this.sustain((out) => {
       const a = c.createOscillator();
       a.frequency.value = 55;
       const b = c.createOscillator();

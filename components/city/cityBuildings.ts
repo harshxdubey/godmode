@@ -4,7 +4,7 @@
 // whatever crater is under it.
 
 import * as THREE from "three";
-import type { CityLayout } from "@/sandbox/city/bangaloreLayout";
+import type { CityLayout } from "@/sandbox/city/sectorLayout";
 import type { CityModel } from "@/sandbox/city/cityModel";
 
 export function makeBuildings(L: CityLayout, shadows: boolean) {

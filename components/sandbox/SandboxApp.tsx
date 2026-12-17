@@ -22,14 +22,14 @@ import { dirToUv, targetFromLatLon, uvToLatLon, type Vec3 } from "@/sandbox/geo"
 import { SANDBOX_POWERS, freezeRadius, type SandboxPowerId } from "@/sandbox/registry";
 import { PlanetDamage } from "@/sandbox/planetDamage";
 import { PopulationGrid, countryInfo } from "@/sandbox/geo/population";
-import { bangaloreLayout } from "@/sandbox/city/bangaloreLayout";
+import { sectorLayout } from "@/sandbox/city/sectorLayout";
 import { cityTarget, dirToCity, radiusToMetres } from "@/sandbox/city/cityFrame";
 import { CityModel, type BlastKind } from "@/sandbox/city/cityModel";
 import { cityStyleFor } from "@/lib/regionSounds";
 import { formatPopulation, initialSandboxState, sandboxReducer } from "@/sandbox/state";
 import { recordWin, useConquestProgress } from "@/lib/conquestProgress";
 import {
-  CONQUEST_LEVELS, canAfford, conquestReducer, energyCost, initialConquest, isOutOfOptions, laserCostPerSecond, resultFor,
+  CONQUEST_LEVELS, canAfford, conquestReducer, type ConquestAction, energyCost, initialConquest, isOutOfOptions, laserCostPerSecond, resultFor,
   type LevelId,
 } from "@/sandbox/conquest";
 import { ConquestPanels, Lives } from "./ConquestPanels";
@@ -56,12 +56,18 @@ const CityStage = dynamic(() => import("@/components/city/CityStage"), {
   ssr: false,
   loading: () => (
     <div className="absolute inset-0 flex items-center justify-center">
-      <span className="gm-label gm-pulse">Acquiring Bangalore</span>
+      <span className="gm-label gm-pulse">Acquiring sector</span>
     </div>
   ),
 });
 
-export type TargetId = "earth" | "bangalore";
+const EMPTY_CITY_STATUS = { integrity: 100, damaged: 0, collapsed: 0, buildings: 0, infrastructure: 100, strikes: 0 };
+/** Structural numbers the HUD shows for the city (no people in the model). */
+function cityStatusOf(m: CityModel) {
+  return { integrity: m.integrity, damaged: m.damaged, collapsed: m.collapsed, buildings: m.buildingCount, infrastructure: m.infrastructure, strikes: 0 };
+}
+
+export type TargetId = "earth" | "kalpa";
 
 const SPEEDS = [0.5, 1, 2] as const;
 const DESTROYED_OVERLAY_DELAY_MS = 4200;
@@ -84,7 +90,15 @@ export type GameMode = "free" | "conquest";
 export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
   const conquest = mode === "conquest";
   const [sim, dispatch] = useReducer(sandboxReducer, undefined, initialSandboxState);
-  const [cq, cqDispatch] = useReducer(conquestReducer, undefined, () => initialConquest(1));
+  // Conquest state lives in a synchronous store: every check-and-charge sees the result of the previous one, even
+  // when two attacks fire in the same instant (React state alone would show both the same, stale energy).
+  const [cq, setCq] = useState(() => initialConquest(1));
+  const cqRef = useRef(cq);
+  const cqDispatch = useCallback((a: ConquestAction) => {
+    cqRef.current = conquestReducer(cqRef.current, a);
+    setCq(cqRef.current);
+    return cqRef.current;
+  }, []);
   const progress = useConquestProgress();
   const [newBest, setNewBest] = useState(false);
   const [confirmQuit, setConfirmQuit] = useState(false);
@@ -109,13 +123,14 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
   const [grid] = useState(() => new PlanetDamage());
   // Real-world people on the surface (country borders + population estimates); owned here like the damage grid.
   const [people] = useState(() => new PopulationGrid());
-  // Bangalore Strike Zone (Free Destruction only): built the first time it is selected, then kept so its
+  // Kalpa Sector (Free Destruction only): built the first time it is selected, then kept so its
   // damage survives switching back and forth.
   const [target, setTarget] = useState<TargetId>("earth");
   const [city, setCity] = useState<CityModel | null>(null);
-  const [cityStatus, setCityStatus] = useState({ integrity: 100, alive: 0, strikes: 0 });
-  const [strikeInfo, setStrikeInfo] = useState<{ name: string; killed: number; left: number; n: number } | null>(null);
-  const strikeReport = useRef({ country: 0, killed: 0, t: 0, place: "" });
+  const [cityStatus, setCityStatus] = useState(EMPTY_CITY_STATUS);
+  // strike readout: where it hit and what it did to the structures (no casualty figures anywhere)
+  const [strikeInfo, setStrikeInfo] = useState<{ name: string; main: string; sub: string; n: number } | null>(null);
+  const strikeReport = useRef({ key: "", hit: 0, collapsed: 0, strikes: 0, t: 0 });
   const [debug, setDebug] = useState(false);
   const [spin, setSpin] = useState(true);
   const apiRef = useRef<SandboxSceneApi | null>(null);
@@ -168,54 +183,53 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
   const onFx = useCallback((e: FxEvent) => audio.cue(e), [audio]);
 
   /**
-   * Kill the real people under a strike (proportional to the area and severity), then let the place be
-   * heard: that region's traffic and crowd, and people crying out in its language. Returns people killed.
+   * Apply a strike to the current target. City: buildings and roads under it take damage (CityModel),
+   * the readout shows buildings hit/collapsed, and the city is heard (horns, sirens, rumble — no voices).
+   * Earth: the planet's population model is updated (global counter only) and the struck region is named.
+   * Returns the planet-model loss for the reducer (0 in the city).
    */
-  const strikePeople = useCallback(
+  const strikeSurface = useCallback(
     (dir: Vec3, radius: number, severity: number, kind: BlastKind): number => {
       const { target: tgt, city: cm } = live.current;
-      if (tgt === "bangalore" && cm) {
-        // city scale: the buildings under the strike collapse and the people inside them die
+      const now = performance.now();
+      const rep = strikeReport.current;
+      if (tgt === "kalpa" && cm) {
         const { x, z } = dirToCity(dir);
         // the planet-scale meltdown and black hole would cover the whole 2.4 km zone; keep them local
         const scale = kind === "melt" ? 0.4 : kind === "pull" ? 0.6 : 1;
         const r = cm.blast(x, z, radiusToMetres(radius) * scale, severity, kind);
-        setCityStatus((st) => ({ integrity: cm.integrity, alive: cm.alive, strikes: st.strikes + (kind === "crush" || kind === "freeze" ? 1 : 0) }));
+        setCityStatus((st) => ({ ...cityStatusOf(cm), strikes: st.strikes + (kind === "crush" || kind === "freeze" ? 1 : 0) }));
         for (const name of r.fallen) say(`${name} destroyed.`);
-        if (r.killed < 0.5) return 0;
-        const now = performance.now();
-        const rep = strikeReport.current;
-        if (rep.place === r.place && now - rep.t < 3000) rep.killed += r.killed;
-        else {
-          rep.place = r.place;
-          rep.country = 0;
-          rep.killed = r.killed;
-        }
+        if (r.hit === 0) return 0;
+        if (rep.key === r.place && now - rep.t < 3000) {
+          rep.hit += r.hit;
+          rep.collapsed += r.collapsed;
+        } else Object.assign(rep, { key: r.place, hit: r.hit, collapsed: r.collapsed, strikes: 0 });
         rep.t = now;
-        setStrikeInfo((cur) => ({ name: r.place, killed: rep.killed, left: cm.alive, n: (cur?.n ?? 0) + 1 }));
-        if (r.killed >= 20 && live.current.citySounds) {
-          audio.city("horns", Math.min(1, Math.max(0, (Math.log10(r.killed) - 1.3) / 2.5))); // 20 → 0, 6,000 → 1
-          if (r.killed >= 2_000) audio.news(); // a major disaster makes the news
+        setStrikeInfo((cur) => ({
+          name: r.place,
+          main: `${rep.hit.toLocaleString("en-US")} ${rep.hit === 1 ? "building" : "buildings"} hit`,
+          sub: rep.collapsed > 0 ? `${rep.collapsed.toLocaleString("en-US")} collapsed` : "",
+          n: (cur?.n ?? 0) + 1,
+        }));
+        if (r.hit >= 5 && live.current.citySounds) {
+          audio.city("horns", Math.min(1, Math.max(0, (Math.log10(r.hit) - 0.7) / 2))); // 5 → 0, 500 → 1
+          if (r.collapsed >= 150) audio.news(); // a major collapse makes the news
         }
-        return r.killed;
+        return 0;
       }
       if (live.current.destroyed) return 0;
       const r = people.strike(dir, radius, severity);
-      if (!r.country || r.killed <= 0) return r.killed;
-      const now = performance.now();
-      const rep = strikeReport.current;
-      if (rep.country === r.country && now - rep.t < 3000) rep.killed += r.countryKilled;
-      else {
-        rep.place = "";
-        rep.country = r.country;
-        rep.killed = r.countryKilled;
-      }
+      if (!r.country) return r.killed;
+      if (rep.key === `c${r.country}` && now - rep.t < 3000) rep.strikes++;
+      else Object.assign(rep, { key: `c${r.country}`, hit: 0, collapsed: 0, strikes: 1 });
       rep.t = now;
       const info = countryInfo(r.country)!;
-      setStrikeInfo((cur) => ({ name: info.name, killed: rep.killed, left: people.remaining(r.country), n: (cur?.n ?? 0) + 1 }));
+      setStrikeInfo((cur) => ({ name: info.name, main: rep.strikes > 1 ? `${rep.strikes} strikes` : "Impact", sub: "", n: (cur?.n ?? 0) + 1 }));
       if (r.killed >= 1000 && live.current.citySounds) {
-        audio.city(cityStyleFor(info.iso, info.continent), Math.min(1, Math.max(0, (Math.log10(r.killed) - 3) / 5))); // 1 K → 0, 100 M → 1
-        if (r.killed >= 2_000_000) audio.news(); // a major disaster makes the news
+        // how loud the region sounds scales with how built-up the struck ground is (internal only, never shown)
+        audio.city(cityStyleFor(info.iso, info.continent), Math.min(1, Math.max(0, (Math.log10(r.killed) - 3) / 5)));
+        if (r.killed >= 2_000_000) audio.news();
       }
       return r.killed;
     },
@@ -228,27 +242,25 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
       const api = apiRef.current;
       if (!api) return;
       const uv = dirToUv(dir);
-      // people under the beam / black hole / meltdown, per second of simulation time
+      // surface under the beam / black hole / meltdown, per second of simulation time
       const f = 0.7 + 0.3 * level;
       const [radius, perSecond] =
         power === "laser" ? [SANDBOX_POWERS.laser.craterRadius * f * 1.5, 0.5] : power === "black_hole" ? [0.35, 0.1 * f] : [0.6, 0.04 * f];
-      const killed = strikePeople(dir, radius, 1 - Math.pow(1 - perSecond, seconds), power === "laser" ? "burn" : power === "black_hole" ? "pull" : "melt");
+      const killed = strikeSurface(dir, radius, 1 - Math.pow(1 - perSecond, seconds), power === "laser" ? "burn" : power === "black_hole" ? "pull" : "melt");
       record({
         type: "SUSTAINED", id, power, seconds, intensity: level,
         target: { dir, uv }, surface: api.classifySurface(uv), at: api.stats().simTime, killed,
       });
       // Conquest: the laser pays per second of fire; it cuts out when the energy is gone.
-      const { conquest: isCq, cq: c } = live.current;
-      if (isCq && power === "laser") {
-        const cost = seconds * laserCostPerSecond(level);
-        cqDispatch({ type: "SPEND", amount: cost });
-        if (c.energy - cost <= 0.05) {
+      if (live.current.conquest && power === "laser") {
+        const after = cqDispatch({ type: "SPEND", amount: seconds * laserCostPerSecond(level) });
+        if (after.energy <= 0.05) {
           api.laserStop();
           setToast((t) => ({ msg: "Out of energy — the beam cuts out.", n: (t?.n ?? 0) + 1 }));
         }
       }
     },
-    [strikePeople, record],
+    [strikeSurface, record, cqDispatch],
   );
 
   const runAction = useCallback(
@@ -264,7 +276,7 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
           const surface = api.classifySurface(uv);
           const r = p.craterRadius * (0.7 + 0.15 * a.intensity);
           const ok = api.launchAsteroid(id, dir, r, () => {
-            const killed = strikePeople(dir, r, Math.min(0.9, 0.55 + 0.1 * a.intensity), "crush"); // the crater and its blast ring
+            const killed = strikeSurface(dir, r, Math.min(0.9, 0.55 + 0.1 * a.intensity), "crush"); // the crater and its blast ring
             record({ type: "IMPACT", id, power: "asteroid", target: a.target, surface, at: at(), intensity: a.intensity, killed });
           });
           return ok ? null : "Too many asteroids in flight — wait a moment.";
@@ -273,7 +285,7 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
           const plan = planMeteorShower(a.target, a.intensity, Math.floor(Math.random() * 2 ** 31));
           api.launchShower(id, plan, p.craterRadius, (i) => {
             const m = plan[i];
-            const killed = strikePeople(m.target.dir, p.craterRadius, 0.35 + 0.1 * a.intensity, "crush");
+            const killed = strikeSurface(m.target.dir, p.craterRadius, 0.35 + 0.1 * a.intensity, "crush");
             record({
               type: "IMPACT", id: `${id}-${i}`, power: "meteor_shower", target: m.target,
               surface: api.classifySurface(m.target.uv), at: at(), intensity: a.intensity, killed,
@@ -283,7 +295,7 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
         }
         case "freeze": {
           api.freeze(dir, freezeRadius(a.intensity));
-          const killed = strikePeople(dir, freezeRadius(a.intensity), 0.15 + 0.05 * a.intensity, "freeze"); // flash-frozen
+          const killed = strikeSurface(dir, freezeRadius(a.intensity), 0.15 + 0.05 * a.intensity, "freeze"); // flash-frozen
           record({ type: "IMPACT", id, power: "freeze", target: a.target, surface: api.classifySurface(uv), at: at(), intensity: a.intensity, killed });
           return null;
         }
@@ -302,23 +314,29 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
         }
       }
     },
-    [sustain, strikePeople, record],
+    [sustain, strikeSurface, record],
   );
 
   /** Conquest gate in front of runAction: the attempt must be running and the power affordable. */
   const tryRun = useCallback(
     (a: PowerAction): string | null => {
-      const { conquest: isCq, cq: c } = live.current;
-      if (!isCq) return runAction(a);
+      if (!live.current.conquest) return runAction(a);
+      const c = cqRef.current;
       if (c.status !== "playing") return "Press Begin to start the attempt.";
       const hold = SANDBOX_POWERS[a.power].interaction === "hold";
-      const cost = hold ? 0 : energyCost(a.power, a.intensity); // the laser drains per second instead
-      if (!canAfford(c, hold ? laserCostPerSecond(a.intensity) * 0.25 : cost)) return `Not enough energy — ${SANDBOX_POWERS[a.power].name} needs ${hold ? `${laserCostPerSecond(a.intensity)}/s` : cost}.`;
+      const need = `Not enough energy — ${SANDBOX_POWERS[a.power].name} needs ${hold ? `${laserCostPerSecond(a.intensity)}/s` : energyCost(a.power, a.intensity)}.`;
+      if (hold) {
+        // the laser drains per second while it fires (SPEND in sustain); here it only needs a quarter-second's worth
+        return canAfford(c, laserCostPerSecond(a.intensity) * 0.25) ? runAction(a) : need;
+      }
+      // atomic: charge first (refused if not affordable), launch, refund if the launch itself was refused
+      const cost = energyCost(a.power, a.intensity);
+      if (cqDispatch({ type: "CHARGE", amount: cost }) === c) return need;
       const err = runAction(a);
-      if (!err && cost > 0) cqDispatch({ type: "SPEND", amount: cost });
+      if (err) cqDispatch({ type: "REFUND", amount: cost });
       return err;
     },
-    [runAction],
+    [runAction, cqDispatch],
   );
 
   const onSurfaceTap = useCallback(
@@ -356,7 +374,8 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
       if (!hit) return;
       const check = validateAction({ power: "laser", target: { dir: hit.dir, uv: hit.uv }, intensity: lv.laser }, { destroyed });
       if (!check.ok) return say(check.error);
-      const { conquest: isCq, cq: c } = live.current;
+      const isCq = live.current.conquest;
+      const c = cqRef.current;
       if (isCq && c.status !== "playing") return say("Press Begin to start the attempt.");
       if (isCq && !canAfford(c, laserCostPerSecond(check.action.intensity) * 0.25)) {
         audio.ui("deny");
@@ -390,7 +409,7 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
     apiRef.current?.destroy();
     const at = apiRef.current?.stats().simTime ?? 0;
     const win = setTimeout(() => {
-      const c = live.current.cq;
+      const c = cqRef.current;
       if (!live.current.conquest || c.status !== "playing") return;
       setNewBest(recordWin(resultFor(c, at)).newBest); // personal records (browser storage)
       cqDispatch({ type: "WIN", at });
@@ -400,7 +419,7 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
       clearTimeout(win);
       clearTimeout(t);
     };
-  }, [sim.destroyed]);
+  }, [sim.destroyed, cqDispatch]);
 
   // Conquest lose condition: planet alive, nothing still in flight or burning, and not even the
   // cheapest attack is affordable. Checked twice a second (never per frame); must hold for 1.5 s.
@@ -412,12 +431,11 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
       if (!api) return;
       const s = api.stats();
       const active = s.asteroids > 0 || s.pendingMeteors > 0 || s.laser || s.blackHole || s.meltdown;
-      const { cq: c, destroyed } = live.current;
-      strikes = isOutOfOptions(c, !destroyed, active) ? strikes + 1 : 0;
+      strikes = isOutOfOptions(cqRef.current, !live.current.destroyed, active) ? strikes + 1 : 0;
       if (strikes >= 3) cqDispatch({ type: "FAIL", at: s.simTime });
     }, 500);
     return () => clearInterval(t);
-  }, [conquest, cq.status]);
+  }, [conquest, cq.status, cqDispatch]);
 
   useEffect(() => {
     audio.setVolume(settings.volume, settings.muted);
@@ -438,21 +456,21 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
 
   // ---------- UI actions ----------
   const reset = (silent = false) => {
-    if (target === "bangalore" && city) {
+    if (target === "kalpa" && city) {
       apiRef.current?.reset();
       audio.stopAll();
       city.reset();
-      setCityStatus({ integrity: 100, alive: city.alive, strikes: 0 });
-      strikeReport.current = { country: 0, killed: 0, t: 0, place: "" };
+      setCityStatus(cityStatusOf(city));
+      strikeReport.current = { key: "", hit: 0, collapsed: 0, strikes: 0, t: 0 };
       setStrikeInfo(null);
       setFiring(false);
-      if (!silent) say("Bangalore restored.");
+      if (!silent) say("Sector restored.");
       return;
     }
     apiRef.current?.reset();
     audio.stopAll();
     people.reset();
-    strikeReport.current = { country: 0, killed: 0, t: 0, place: "" };
+    strikeReport.current = { key: "", hit: 0, collapsed: 0, strikes: 0, t: 0 };
     setStrikeInfo(null);
     dispatch({ type: "RESET" });
     destroyTriggered.current = false;
@@ -462,7 +480,7 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
     if (!silent) say("Planet restored.");
   };
 
-  // ---------- target: Earth or the Bangalore Strike Zone (Free Destruction) ----------
+  // ---------- target: Earth or the Kalpa Sector (Free Destruction) ----------
   const chooseTarget = (id: TargetId) => {
     setPlanetMenu(false);
     if (id === target || conquest) return;
@@ -470,14 +488,14 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
     audio.stopAll();
     setFiring(false);
     setStrikeInfo(null);
-    strikeReport.current = { country: 0, killed: 0, t: 0, place: "" };
-    if (id === "bangalore" && !city) {
-      const m = new CityModel(bangaloreLayout());
+    strikeReport.current = { key: "", hit: 0, collapsed: 0, strikes: 0, t: 0 };
+    if (id === "kalpa" && !city) {
+      const m = new CityModel(sectorLayout());
       setCity(m);
-      setCityStatus({ integrity: m.integrity, alive: m.alive, strikes: 0 });
+      setCityStatus(cityStatusOf(m));
     }
     setTarget(id);
-    say(id === "bangalore" ? "Bangalore Strike Zone — Mesa School of Business." : "Earth.");
+    say(id === "kalpa" ? "Kalpa Sector — Aurora Institute." : "Earth.");
   };
 
   const chooseRef = useRef<(id: TargetId) => void>(() => {});
@@ -567,13 +585,13 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
         const c = validateAction(input, { destroyed: sim.destroyed });
         return c.ok ? (tryRun(c.action) ?? "ok") : c.error;
       },
-      conquest: () => live.current.cq,
+      conquest: () => cqRef.current,
       people: () => ({ alive: people.alive }),
       strike: () => strikeInfo,
       target: () => target,
       chooseTarget: (id: TargetId) => chooseRef.current(id),
-      city: () => (city ? { integrity: city.integrity, alive: city.alive, total: city.totalPeople, buildings: city.layout.buildings.length } : null),
-      /** A city target in metres from Mesa (x east, z south), for act(). */
+      city: () => (city ? cityStatusOf(city) : null),
+      /** A city target in metres from the Aurora Institute (x east, z south), for act(). */
       cityTarget: (x: number, z: number) => cityTarget(x, z),
     };
   }, [sim, audio, tryRun, grid, people, strikeInfo, target, city]);
@@ -620,9 +638,8 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
   const level = intensity[selected];
   const lastRegion = sim.regions.length ? sim.regions[sim.regions.length - 1] : null;
   const lastHit = lastRegion ? uvToLatLon(lastRegion.target.uv) : null;
-  const isCity = target === "bangalore" && !!city;
+  const isCity = target === "kalpa" && !!city;
   const shownIntegrity = isCity ? cityStatus.integrity : sim.integrity;
-  const shownPopulation = isCity ? cityStatus.alive : sim.population;
   const integrityTone = shownIntegrity > 50 ? "var(--gm-text)" : shownIntegrity > 20 ? "var(--gm-warn)" : "var(--gm-alert)";
   const cqDef = CONQUEST_LEVELS[cq.level];
   const showTutorial = !tutorialDone && !debug && (!conquest || cq.status === "playing") && !sim.destroyed;
@@ -685,10 +702,10 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
           )}
           <div className="w-[7.25rem] sm:w-32">
             <div className="flex items-baseline justify-between gap-2">
-              <span className="gm-label">Integrity</span>
+              <span className="gm-label">{isCity ? "Structure" : "Integrity"}</span>
               <span className="gm-value text-[12px]" style={{ color: integrityTone }}>{shownIntegrity.toFixed(1)}</span>
             </div>
-            <div className="mt-1.5"><Meter value={shownIntegrity} label={isCity ? "Zone integrity: share of buildings standing" : "Planet integrity"} tone={integrityTone} /></div>
+            <div className="mt-1.5"><Meter value={shownIntegrity} label={isCity ? "Structural integrity: share of building volume standing" : "Planet integrity"} tone={integrityTone} /></div>
           </div>
           {conquest ? (
             <div className="w-[7.25rem] sm:w-32">
@@ -699,10 +716,20 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
               <div className="mt-1.5"><Meter value={cq.energy} max={cqDef.energy} label="Cosmic energy" tone="var(--gm-accent)" /></div>
             </div>
           ) : (
-            <div className="w-[5.5rem] sm:w-28">
-              <div className="gm-label whitespace-nowrap">{isCity ? <>People<span className="hidden sm:inline"> (est.)</span></> : "Population"}</div>
-              <div className="gm-value mt-1 text-[12px]" aria-label={isCity ? "Estimated people in the zone" : "Simulated population"}>{formatPopulation(shownPopulation)}</div>
-            </div>
+            isCity ? (
+              <div className="w-[5.5rem] sm:w-28">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="gm-label">Roads</span>
+                  <span className="gm-value text-[12px]">{cityStatus.infrastructure.toFixed(1)}</span>
+                </div>
+                <div className="mt-1.5"><Meter value={cityStatus.infrastructure} label="Infrastructure integrity: road and street network usable" tone="var(--gm-accent)" /></div>
+              </div>
+            ) : (
+              <div className="w-[5.5rem] sm:w-28">
+                <div className="gm-label whitespace-nowrap">Population</div>
+                <div className="gm-value mt-1 text-[12px]" aria-label="Simulated population">{formatPopulation(sim.population)}</div>
+              </div>
+            )
           )}
         </div>
 
@@ -723,7 +750,7 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
         </div>
       )}
 
-      {/* struck country: real people lost there, and how many remain */}
+      {/* strike readout: the struck region or city place, and the structural damage done (no casualty figures) */}
       {strikeInfo && (
         <div
           key={strikeInfo.name}
@@ -732,8 +759,8 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
         >
           <div className="flex items-baseline gap-3 text-center">
             <span className="gm-label text-white/80">{strikeInfo.name}</span>
-            <span className="gm-value text-[12px] text-[var(--gm-alert)]">−{formatPopulation(strikeInfo.killed)}</span>
-            <span className="gm-value text-[11px] text-[var(--gm-faint)]">{formatPopulation(strikeInfo.left)} left</span>
+            <span className="gm-value text-[12px] text-[var(--gm-alert)]">{strikeInfo.main}</span>
+            {strikeInfo.sub && <span className="gm-value text-[11px] text-[var(--gm-faint)]">{strikeInfo.sub}</span>}
           </div>
         </div>
       )}
@@ -767,7 +794,9 @@ export function SandboxApp({ mode = "free" }: { mode?: GameMode }) {
         <MissionClock api={apiRef} paused={paused} />
         {isCity ? (
           <>
-            <Readout label="Zone" value="Bangalore · Arekere" />
+            <Readout label="Zone" value="Kalpa Sector" />
+            <Readout label="Damaged" value={`${cityStatus.damaged.toLocaleString("en-US")} / ${cityStatus.buildings.toLocaleString("en-US")}`} />
+            <Readout label="Collapsed" value={cityStatus.collapsed.toLocaleString("en-US")} />
             <Readout label="Strikes" value={String(cityStatus.strikes)} />
           </>
         ) : (

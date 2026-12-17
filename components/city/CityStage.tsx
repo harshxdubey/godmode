@@ -1,6 +1,6 @@
 "use client";
 
-// Bangalore Strike Zone — the city-scale 3D stage (client only, loaded with next/dynamic ssr:false).
+// Kalpa Sector — the city-scale 3D stage (client only, loaded with next/dynamic ssr:false).
 // It implements the same SandboxSceneApi as the planet stage, so SandboxApp's single action path,
 // the power dock, sounds and settings drive it unchanged. Permanent damage lives in CityModel
 // (owned by SandboxApp); this component renders it and plays the transient effects.
@@ -67,7 +67,7 @@ export default function CityStage(props: Props) {
           shadows={high}
           gl={{ antialias: preset.antialias, powerPreference: "high-performance", alpha: false }}
           camera={{ fov: 38, near: 5, far: 16000, position: [a.x + VIEW.x, VIEW.y, a.z + VIEW.z] }}
-          aria-label="Bangalore Strike Zone city map. Drag to pan, pinch or scroll to zoom, two fingers or right-drag to rotate."
+          aria-label="Kalpa Sector city map. Drag to pan, pinch or scroll to zoom, two fingers or right-drag to rotate."
           role="img"
         >
           <color attach="background" args={["#05070c"]} />
@@ -161,7 +161,7 @@ function CityWorld({ model, high, timeScale, recenterToken, onSurfaceTap, onRead
         ))}
         <primitive object={r.buildings} />
         <primitive object={r.trees} />
-        <MesaMarker x={L.anchor.x} z={L.anchor.z} />
+        <AnchorMarker x={L.anchor.x} z={L.anchor.z} />
       </group>
       <primitive object={r.fxRoot} />
       <LabelTracker model={model} nodes={labels} />
@@ -171,7 +171,7 @@ function CityWorld({ model, high, timeScale, recenterToken, onSurfaceTap, onRead
   );
 }
 
-function MesaMarker({ x, z }: { x: number; z: number }) {
+function AnchorMarker({ x, z }: { x: number; z: number }) {
   const ring = useRef<THREE.Mesh>(null);
   const beam = useRef<THREE.Mesh>(null);
   useFrame(({ clock }) => {

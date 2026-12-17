@@ -1,10 +1,11 @@
 // City destruction state (pure, deterministic, no rendering). Owned by SandboxApp like the planet's
-// damage grid; the 3D city reads it. Every strike damages the buildings under it, kills the people
-// inside in proportion to the structure lost, and carves/burns/freezes/melts the ground (roads,
-// parks, lake banks) in a 256×256 height/state grid.
+// damage grid; the 3D city reads it. Every strike damages the buildings under it and carves/burns/
+// freezes/melts the ground (roads, parks, lake banks) in a 256×256 height/state grid. It reports
+// structural numbers only: building volume standing, buildings damaged/collapsed and road integrity.
+// The city is fictional and the model has no people in it.
 
-import type { CityLayout } from "./bangaloreLayout";
-import { placeName } from "./bangaloreLayout";
+import type { CityLayout } from "./sectorLayout";
+import { placeName } from "./sectorLayout";
 
 export type BlastKind = "crush" | "burn" | "freeze" | "pull" | "melt";
 
@@ -14,7 +15,10 @@ export const MAX_GROUND_DEPTH = 80;
 /** Highest a crater rim / debris pile can rise (metres). */
 export const MAX_RIM = 4;
 
-/** Same falloff as the planet population model: full inside half the radius, nothing beyond 1.6×. */
+/** Building health below this counts as collapsed. */
+export const COLLAPSED = 0.12;
+
+/** Same falloff as the planet strike model: full inside half the radius, nothing beyond 1.6×. */
 export function blastFalloff(t: number): number {
   if (t <= 0.5) return 1;
   if (t >= 1.6) return 0;
@@ -23,7 +27,10 @@ export function blastFalloff(t: number): number {
 }
 
 export interface BlastResult {
-  killed: number;
+  /** Buildings that lost structure in this blast. */
+  hit: number;
+  /** Buildings that collapsed in this blast. */
+  collapsed: number;
   place: string;
   /** Landmarks whose last standing building fell in this blast. */
   fallen: string[];
@@ -38,7 +45,9 @@ export class CityModel {
   readonly char: Float32Array;
   readonly groundIce: Float32Array;
   readonly melt: Float32Array;
-  readonly totalPeople: number;
+  /** 1 where a ground cell is part of a road or street (the infrastructure the HUD reports). */
+  readonly roadMask: Uint8Array;
+  private roadCells: number;
   /** Increments on every change; the renderer re-uploads when it moves. */
   version = 0;
   /** Buildings changed since the renderer last drained them. */
@@ -46,7 +55,9 @@ export class CityModel {
   private volume: Float32Array;
   private totalVolume: number;
   private standing: number;
-  private aliveCount: number;
+  private damagedCount = 0;
+  private collapsedCount = 0;
+  private roadCache = { version: -1, value: 100 };
   private hash = new Map<number, number[]>();
   private readonly cell = 60;
   private fallenLandmarks = new Set<string>();
@@ -58,11 +69,10 @@ export class CityModel {
     this.burn = new Float32Array(n);
     this.ice = new Float32Array(n);
     this.volume = new Float32Array(n);
-    let tv = 0, tp = 0;
+    let tv = 0;
     layout.buildings.forEach((b, i) => {
       this.volume[i] = b.w * b.d * b.h;
       tv += this.volume[i];
-      tp += b.people;
       const k = this.key(b.x, b.z);
       const list = this.hash.get(k);
       if (list) list.push(i);
@@ -70,9 +80,9 @@ export class CityModel {
     });
     this.totalVolume = tv;
     this.standing = tv;
-    this.totalPeople = tp;
-    this.aliveCount = tp;
     const g = GROUND_N * GROUND_N;
+    this.roadMask = new Uint8Array(g);
+    this.roadCells = this.buildRoadMask();
     this.depth = new Float32Array(g);
     this.char = new Float32Array(g);
     this.groundIce = new Float32Array(g);
@@ -83,8 +93,60 @@ export class CityModel {
     return Math.floor(x / this.cell) * 100003 + Math.floor(z / this.cell);
   }
 
-  get alive(): number {
-    return Math.round(this.aliveCount);
+  private buildRoadMask(): number {
+    const { x0, x1, z0, z1 } = this.layout.bounds;
+    const cw = (x1 - x0) / GROUND_N, ch = (z1 - z0) / GROUND_N;
+    for (const road of [...this.layout.roads, ...this.layout.streets]) {
+      const half = road.width / 2 + Math.min(cw, ch) * 0.5;
+      for (let k = 0; k < road.pts.length - 1; k++) {
+        const [ax, az] = road.pts[k], [bx, bz] = road.pts[k + 1];
+        const gx0 = Math.max(0, Math.floor((Math.min(ax, bx) - half - x0) / cw)), gx1 = Math.min(GROUND_N - 1, Math.floor((Math.max(ax, bx) + half - x0) / cw));
+        const gz0 = Math.max(0, Math.floor((Math.min(az, bz) - half - z0) / ch)), gz1 = Math.min(GROUND_N - 1, Math.floor((Math.max(az, bz) + half - z0) / ch));
+        const dx = bx - ax, dz = bz - az, len2 = dx * dx + dz * dz || 1;
+        for (let gz = gz0; gz <= gz1; gz++) {
+          for (let gx = gx0; gx <= gx1; gx++) {
+            const px = x0 + (gx + 0.5) * cw, pz = z0 + (gz + 0.5) * ch;
+            const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / len2));
+            if (Math.hypot(px - (ax + t * dx), pz - (az + t * dz)) <= half) this.roadMask[gz * GROUND_N + gx] = 1;
+          }
+        }
+      }
+    }
+    let n = 0;
+    for (let i = 0; i < this.roadMask.length; i++) n += this.roadMask[i];
+    return n;
+  }
+
+  /** Buildings in the zone. */
+  get buildingCount(): number {
+    return this.health.length;
+  }
+
+  /** Buildings that have lost any structure. */
+  get damaged(): number {
+    return this.damagedCount;
+  }
+
+  /** Buildings reduced to rubble (health below COLLAPSED). */
+  get collapsed(): number {
+    return this.collapsedCount;
+  }
+
+  /**
+   * % road and street network still usable: 100 minus the average damage of road cells, where a cell's
+   * damage is the worst of cratering (6 m deep = gone), melting, scorching (half weight) and ice (light).
+   */
+  get infrastructure(): number {
+    if (this.roadCache.version === this.version) return this.roadCache.value;
+    let lost = 0;
+    for (let i = 0; i < this.roadMask.length; i++) {
+      if (!this.roadMask[i]) continue;
+      const d = this.depth[i] > 0 ? this.depth[i] / 6 : 0;
+      lost += Math.min(1, Math.max(d, this.melt[i], this.char[i] * 0.5, this.groundIce[i] * 0.3));
+    }
+    const value = this.roadCells ? Math.max(0, 100 - (lost / this.roadCells) * 100) : 100;
+    this.roadCache = { version: this.version, value };
+    return value;
   }
 
   /** % of the zone's building volume still standing. */
@@ -105,8 +167,8 @@ export class CityModel {
    */
   blast(x: number, z: number, r: number, severity: number, kind: BlastKind): BlastResult {
     const fallen: string[] = [];
-    let killed = 0;
-    if (!(r > 0) || !(severity > 0)) return { killed, place: placeName(x, z), fallen };
+    let hit = 0, collapsed = 0;
+    if (!(r > 0) || !(severity > 0)) return { hit, collapsed, place: placeName(x, z), fallen };
     const reach = r * 1.6;
     const mult = kind === "crush" ? 1.6 : kind === "freeze" ? 0.6 : 1;
     const touchedLandmarks = new Set<string>();
@@ -131,8 +193,12 @@ export class CityModel {
           if (after === before) continue;
           this.health[i] = after;
           this.standing -= this.volume[i] * (before - after);
-          const dead = b.people * (before - after);
-          killed += dead;
+          hit++;
+          if (before >= 1) this.damagedCount++;
+          if (before >= COLLAPSED && after < COLLAPSED) {
+            collapsed++;
+            this.collapsedCount++;
+          }
           this.dirty.add(i);
           if (b.landmark) touchedLandmarks.add(b.landmark);
         }
@@ -141,15 +207,14 @@ export class CityModel {
     for (const id of touchedLandmarks) {
       if (this.fallenLandmarks.has(id)) continue;
       const parts = this.layout.buildings.map((b, i) => (b.landmark === id ? i : -1)).filter((i) => i >= 0);
-      if (parts.every((i) => this.health[i] < 0.12)) {
+      if (parts.every((i) => this.health[i] < COLLAPSED)) {
         this.fallenLandmarks.add(id);
         fallen.push(this.layout.landmarks.find((l) => l.id === id)?.name ?? id);
       }
     }
-    this.aliveCount = Math.max(0, this.aliveCount - killed);
     this.stampGround(x, z, r, severity, kind);
     this.version++;
-    return { killed, place: placeName(x, z), fallen };
+    return { hit, collapsed, place: placeName(x, z), fallen };
   }
 
   private stampGround(x: number, z: number, r: number, severity: number, kind: BlastKind) {
@@ -173,7 +238,7 @@ export class CityModel {
             break;
           }
           case "burn": {
-            const tt = t / 0.4; // the beam itself is narrower than the zone where people die
+            const tt = t / 0.4; // the beam itself is narrower than the scorched zone
             if (tt < 1) dd = 16 * severity * (1 - tt * tt);
             if (t < 0.9) this.char[i] = Math.min(1, this.char[i] + severity * 2 * (1 - t / 0.9));
             if (t < 0.5) this.melt[i] = Math.min(1, this.melt[i] + severity * 0.8 * (1 - t / 0.5));
@@ -220,7 +285,8 @@ export class CityModel {
     this.groundIce.fill(0);
     this.melt.fill(0);
     this.standing = this.totalVolume;
-    this.aliveCount = this.totalPeople;
+    this.damagedCount = 0;
+    this.collapsedCount = 0;
     this.fallenLandmarks.clear();
     for (let i = 0; i < this.health.length; i++) this.dirty.add(i);
     this.version++;

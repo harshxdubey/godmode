@@ -1,11 +1,10 @@
-// Bangalore Strike Zone: a ~2.4 km × 2.4 km city map centred on Mesa School of Business (Arekere,
-// Bannerghatta Road). Original, stylised layout INSPIRED by the real area: the anchors below were
-// placed by reading positions off a satellite screenshot the owner supplied (≈0.7 m per screenshot
-// pixel, Mesa = origin). No map tiles or map data are shipped. Everything between the anchors —
-// blocks, lots, small streets, building heights — is generated procedurally (seeded, deterministic)
-// with the street directions seen in the area. Not survey-accurate.
+// Kalpa Sector: a FICTIONAL ~2.4 km × 2.4 km city district with a Bengaluru-inspired character (plaster
+// houses, a six-lane spine road with a median, lakes, apartment towers, a textile mill). Every name and
+// landmark here is invented. The road/lake geometry was originally sketched from a satellite screenshot
+// the owner supplied, then given fictional names; no map tiles or map data are shipped. Blocks, lots,
+// small streets and building heights are generated procedurally (seeded, deterministic). Not a real place.
 //
-// Units: metres. x = east, z = south (screen down), origin = Mesa School of Business.
+// Units: metres. x = east, z = south (screen down), origin = Aurora Institute.
 
 import { nextRandom } from "../../engine/rng";
 
@@ -34,7 +33,6 @@ export interface Building {
   rot: number; // radians, rotation about +y
   h: number; // metres
   floors: number;
-  people: number; // estimated occupants (floor area based — not census data)
   kind: BuildingKind;
   color: number; // 0xRRGGBB
   landmark?: string; // landmark id
@@ -57,10 +55,10 @@ export interface MapLabel {
 }
 
 export interface CityLayout {
-  id: "bangalore";
+  id: "kalpa";
   name: string;
   bounds: { x0: number; x1: number; z0: number; z1: number };
-  /** Starting camera anchor (Mesa). */
+  /** Starting camera anchor (Aurora Institute). */
   anchor: { x: number; z: number };
   roads: Road[];
   /** Generated local streets (block edges). */
@@ -78,57 +76,57 @@ export const BOUNDS = { x0: -1200, x1: 1200, z0: -1100, z1: 1300 };
 
 // ---------------- real-area anchors (from the screenshot; see header) ----------------
 
-/** Bannerghatta Main Road — the north–south spine (≈30 m, six lanes + median). */
-const BANNERGHATTA: P2[] = [
+/** Spine Road — the north–south spine (≈30 m, six lanes + median). */
+const SPINE: P2[] = [
   [290, -1300], [52, -224], [28, -122], [0, -24.5], [-35, 94.5], [-63, 206.5], [-84, 318.5], [-105, 437.5], [-119, 549.5], [-300, 1360],
 ];
 
 const ROADS: Road[] = [
-  { name: "Bannerghatta Main Road", cls: "arterial", width: 30, pts: BANNERGHATTA },
-  { name: "BDA 80 Feet Road", cls: "major", width: 24, pts: [[-55, 249], [70, 254], [210, 241.5], [350, 227.5], [553, 234.5], [1300, 250]] },
-  { name: "Arakere Bannerghatta Road", cls: "collector", width: 11, pts: [[-22, 8], [-140, 12.6], [-238, 22], [-336, 38.5], [-420, 66.5], [-640, 120], [-1300, 150]] },
-  { name: "Hulimavu Main Road", cls: "collector", width: 12, pts: [[-95, 444], [35, 486.5], [175, 521.5], [500, 600], [1300, 700]] },
-  { name: "Arekere Main Road", cls: "collector", width: 12, pts: [[48, -215], [224, -203], [385, -150.5], [553, -122.5], [1300, -90]] },
-  { name: "MS Ramaiah City Main Road", cls: "collector", width: 11, pts: [[-1300, 420], [-770, 353.5], [-490, 294], [-300, 270], [-70, 260]] },
-  { name: "Kothnur Cross Road", cls: "collector", width: 10, pts: [[-1300, 900], [-630, 528.5], [-490, 416.5], [-420, 300]] },
-  { name: "Gate-3 Road", cls: "collector", width: 9, pts: [[-760, -90], [-644, -84], [-525, -73.5], [-400, -60], [-130, -40], [-30, -28]] },
-  { name: "S City Road", cls: "collector", width: 9, pts: [[-640, -112], [-525, -105], [-420, -150], [-300, -190], [30, -170]] },
-  { name: "Chowdeshwari Road", cls: "collector", width: 9, pts: [[300, 0], [455, 38.5], [553, 66.5], [1300, 160]] },
-  { name: "Arekere Layout Road", cls: "collector", width: 9, pts: [[160, -190], [161, -122], [175, -25], [190, 40], [205, 120], [215, 232]] },
-  { name: "Kuvempu Road", cls: "collector", width: 9, pts: [[-210, 160], [-200, 300], [-215, 420], [-260, 620], [-300, 1300]] },
-  { name: "Arekere Gate Road", cls: "collector", width: 10, pts: [[-85, 330], [-300, 330], [-640, 360]] },
+  { name: "Spine Road", cls: "arterial", width: 30, pts: SPINE },
+  { name: "Ring Road", cls: "major", width: 24, pts: [[-55, 249], [70, 254], [210, 241.5], [350, 227.5], [553, 234.5], [1300, 250]] },
+  { name: "Lakeview Road", cls: "collector", width: 11, pts: [[-22, 8], [-140, 12.6], [-238, 22], [-336, 38.5], [-420, 66.5], [-640, 120], [-1300, 150]] },
+  { name: "Tamarind Road", cls: "collector", width: 12, pts: [[-95, 444], [35, 486.5], [175, 521.5], [500, 600], [1300, 700]] },
+  { name: "Market Road", cls: "collector", width: 12, pts: [[48, -215], [224, -203], [385, -150.5], [553, -122.5], [1300, -90]] },
+  { name: "Banyan Road", cls: "collector", width: 11, pts: [[-1300, 420], [-770, 353.5], [-490, 294], [-300, 270], [-70, 260]] },
+  { name: "Mill Cross Road", cls: "collector", width: 10, pts: [[-1300, 900], [-630, 528.5], [-490, 416.5], [-420, 300]] },
+  { name: "Gate Road", cls: "collector", width: 9, pts: [[-760, -90], [-644, -84], [-525, -73.5], [-400, -60], [-130, -40], [-30, -28]] },
+  { name: "Tower Road", cls: "collector", width: 9, pts: [[-640, -112], [-525, -105], [-420, -150], [-300, -190], [30, -170]] },
+  { name: "Temple Road", cls: "collector", width: 9, pts: [[300, 0], [455, 38.5], [553, 66.5], [1300, 160]] },
+  { name: "Layout Road", cls: "collector", width: 9, pts: [[160, -190], [161, -122], [175, -25], [190, 40], [205, 120], [215, 232]] },
+  { name: "Poets' Road", cls: "collector", width: 9, pts: [[-210, 160], [-200, 300], [-215, 420], [-260, 620], [-300, 1300]] },
+  { name: "Lake Gate Road", cls: "collector", width: 10, pts: [[-85, 330], [-300, 330], [-640, 360]] },
 ];
 
-const ARKERE_LAKE: P2[] = [
+const MIRROR_LAKE: P2[] = [
   [-14, 276.5], [70, 269.5], [182, 290.5], [210, 318.5], [195, 350], [182, 374.5], [126, 402.5], [49, 409.5], [-7, 388.5], [-35, 346.5], [-30, 300],
 ];
 
 const AREAS: Area[] = [
-  { kind: "park", name: "Arekere Lake park", pts: [[-45, 262], [80, 255], [200, 275], [232, 316], [215, 385], [135, 425], [40, 432], [-25, 410], [-55, 345]] },
-  { kind: "water", name: "Arekere Lake", pts: ARKERE_LAKE },
-  { kind: "water", name: "Arekere Lake (south pond)", pts: [[-55, 382], [-25, 378], [-18, 420], [-40, 432], [-60, 410]] },
-  { kind: "park", name: "South City park", pts: [[-574, -143.5], [-427, -182], [-427, -94.5], [-518, -91], [-574, -122.5]] },
-  { kind: "water", name: "Puttenahalli Lake", pts: [[-1200, -330], [-1020, -360], [-880, -300], [-905, -215], [-1040, -190], [-1200, -230]] },
-  { kind: "park", name: "Puttenahalli Lake bank", pts: [[-1200, -360], [-1010, -395], [-850, -310], [-880, -185], [-1050, -160], [-1200, -200]] },
+  { kind: "park", name: "Mirror Lake park", pts: [[-45, 262], [80, 255], [200, 275], [232, 316], [215, 385], [135, 425], [40, 432], [-25, 410], [-55, 345]] },
+  { kind: "water", name: "Mirror Lake", pts: MIRROR_LAKE },
+  { kind: "water", name: "Mirror Lake (south pond)", pts: [[-55, 382], [-25, 378], [-18, 420], [-40, 432], [-60, 410]] },
+  { kind: "park", name: "Banyan Towers park", pts: [[-574, -143.5], [-427, -182], [-427, -94.5], [-518, -91], [-574, -122.5]] },
+  { kind: "water", name: "West Lake", pts: [[-1200, -330], [-1020, -360], [-880, -300], [-905, -215], [-1040, -190], [-1200, -230]] },
+  { kind: "park", name: "West Lake bank", pts: [[-1200, -360], [-1010, -395], [-850, -310], [-880, -185], [-1050, -160], [-1200, -200]] },
   { kind: "open", name: "Open plot", pts: [[-280, 38.5], [-168, 28], [-168, 150.5], [-273, 150.5]] },
-  { kind: "campus", name: "Mesa School of Business", pts: [[6, 0], [70, 14], [62, 64], [-2, 52]] },
+  { kind: "campus", name: "Aurora Institute", pts: [[6, 0], [70, 14], [62, 64], [-2, 52]] },
 ];
 
 const LANDMARKS: Landmark[] = [
-  { id: "mesa", name: "Mesa School of Business", short: "MESA", x: 32, z: 30 },
-  { id: "lvrj", name: "LV/RJ Twins Building", short: "LV/RJ TWINS", x: -133, z: 371 },
-  { id: "metrovista", name: "Hotel Metrovista", short: "METROVISTA", x: -40, z: -150 },
-  { id: "shahi", name: "Shahi Exports Unit 12", short: "SHAHI", x: 80, z: 192 },
-  { id: "aradhana", name: "Aradhana Academy", short: "ARADHANA", x: -395, z: 185 },
+  { id: "aurora", name: "Aurora Institute", short: "AURORA", x: 32, z: 30 },
+  { id: "spires", name: "Twin Spires", short: "TWIN SPIRES", x: -133, z: 371 },
+  { id: "orbit", name: "Orbit Hotel", short: "ORBIT", x: -40, z: -150 },
+  { id: "loom", name: "Loom Works", short: "LOOM", x: 80, z: 192 },
+  { id: "lotus", name: "Lotus Academy", short: "LOTUS", x: -395, z: 185 },
 ];
 
 const LABELS: MapLabel[] = [
-  { text: "Mesa School of Business", x: 32, z: 30, kind: "landmark" },
-  { text: "LV/RJ Twins", x: -133, z: 371, kind: "landmark" },
-  { text: "Arekere Lake", x: 95, z: 340, kind: "water" },
-  { text: "Bannerghatta Rd", x: 12, z: -420, kind: "road" },
-  { text: "BDA 80 Ft Rd", x: 470, z: 232, kind: "road" },
-  { text: "South City", x: -580, z: 20, kind: "district" },
+  { text: "Aurora Institute", x: 32, z: 30, kind: "landmark" },
+  { text: "Twin Spires", x: -133, z: 371, kind: "landmark" },
+  { text: "Mirror Lake", x: 95, z: 340, kind: "water" },
+  { text: "Spine Rd", x: 12, z: -420, kind: "road" },
+  { text: "Ring Rd", x: 470, z: 232, kind: "road" },
+  { text: "Banyan Towers", x: -580, z: 20, kind: "district" },
 ];
 
 // ---------------- geometry helpers ----------------
@@ -156,17 +154,17 @@ export function distToPolyline(x: number, z: number, pts: P2[]): number {
   return best;
 }
 
-/** x of Bannerghatta Road's centre line at a given z (for splitting the map east/west). */
-export function bannerghattaX(z: number): number {
-  for (let i = 0; i < BANNERGHATTA.length - 1; i++) {
-    const [ax, az] = BANNERGHATTA[i];
-    const [bx, bz] = BANNERGHATTA[i + 1];
+/** x of Spine Road's centre line at a given z (for splitting the map east/west). */
+export function spineX(z: number): number {
+  for (let i = 0; i < SPINE.length - 1; i++) {
+    const [ax, az] = SPINE[i];
+    const [bx, bz] = SPINE[i + 1];
     if (z >= az && z <= bz) return ax + ((z - az) / (bz - az || 1)) * (bx - ax);
   }
-  return z < BANNERGHATTA[0][1] ? BANNERGHATTA[0][0] : BANNERGHATTA[BANNERGHATTA.length - 1][0];
+  return z < SPINE[0][1] ? SPINE[0][0] : SPINE[SPINE.length - 1][0];
 }
 
-const ROAD_ANGLE = Math.atan2(-(BANNERGHATTA[3][0] - BANNERGHATTA[1][0]), BANNERGHATTA[3][1] - BANNERGHATTA[1][1]); // ≈ 0.22 rad
+const ROAD_ANGLE = Math.atan2(-(SPINE[3][0] - SPINE[1][0]), SPINE[3][1] - SPINE[1][1]); // ≈ 0.22 rad
 
 // ---------------- procedural districts ----------------
 
@@ -185,7 +183,7 @@ interface Style {
   empty: number;
 }
 
-// Bangalore houses: mostly white/cream plaster, with pastel pinks, yellows, greens and blues, and bare grey concrete
+// Bengaluru-inspired houses: mostly white/cream plaster, with pastel pinks, yellows, greens and blues, and bare grey concrete
 const HOUSE_PALETTE = [
   0xefece4, 0xe8e2d6, 0xd9d4c7, 0xe3dccb, 0xcfc7b6, 0xf0e3b5, 0xe6d3b3, 0xe8c9c9, 0xdcc3b8,
   0xc7d8c4, 0xc9d6e8, 0xb9c4cc, 0xa9a49a, 0x9c9a94, 0xd2b8a0, 0xf2f2ef,
@@ -219,24 +217,24 @@ interface DistrictDef {
   poly?: P2[];
 }
 
-const SOUTH_CITY: P2[] = [[-780, -320], [-380, -320], [-380, 170], [-780, 170]];
+const BANYAN: P2[] = [[-780, -320], [-380, -320], [-380, 170], [-780, 170]];
 const EAST_APTS: P2[] = [[12, 44], [152, 44], [160, 138], [16, 140]];
-const SHAHI: P2[] = [[18, 156], [152, 150], [156, 226], [20, 230]];
-const SPECIAL = [SOUTH_CITY, EAST_APTS, SHAHI];
+const LOOM: P2[] = [[18, 156], [152, 150], [156, 226], [20, 230]];
+const SPECIAL = [BANYAN, EAST_APTS, LOOM];
 const inSpecial = (x: number, z: number) => SPECIAL.some((p) => pointInPoly(x, z, p));
 
 const box = (x0: number, x1: number, z0: number, z1: number) => ({ x0, x1, z0, z1 });
 const { x0: BX0, x1: BX1, z0: BZ0, z1: BZ1 } = BOUNDS;
 
 const DISTRICTS: DistrictDef[] = [
-  { name: "South City", style: STYLES.towers, angle: 0.2, poly: SOUTH_CITY, contains: (x, z) => pointInPoly(x, z, SOUTH_CITY), bbox: box(-780, -380, -320, 170) },
-  { name: "Arekere apartments", style: STYLES.apartments, angle: ROAD_ANGLE, poly: EAST_APTS, contains: (x, z) => pointInPoly(x, z, EAST_APTS), bbox: box(12, 160, 44, 140) },
-  { name: "Shahi Exports", style: STYLES.industrial, angle: -0.03, poly: SHAHI, contains: (x, z) => pointInPoly(x, z, SHAHI), bbox: box(18, 156, 150, 230) },
-  // dense residential quadrants split by Bannerghatta Road and BDA 80 Feet Road (street directions from the area)
-  { name: "Arekere north-west", style: STYLES.dense, angle: 0.19, contains: (x, z) => x < bannerghattaX(z) && z < 250 && !inSpecial(x, z), bbox: box(BX0, 300, BZ0, 250) },
-  { name: "Arekere north-east", style: STYLES.dense, angle: 0.24, contains: (x, z) => x >= bannerghattaX(z) && z < 240 && !inSpecial(x, z), bbox: box(-100, BX1, BZ0, 240) },
-  { name: "MS Ramaiah City side", style: STYLES.dense, angle: 0.3, contains: (x, z) => x < bannerghattaX(z) && z >= 250, bbox: box(BX0, 0, 250, BZ1) },
-  { name: "Hulimavu", style: STYLES.dense, angle: -0.05, contains: (x, z) => x >= bannerghattaX(z) && z >= 240, bbox: box(-150, BX1, 240, BZ1) },
+  { name: "Banyan Towers", style: STYLES.towers, angle: 0.2, poly: BANYAN, contains: (x, z) => pointInPoly(x, z, BANYAN), bbox: box(-780, -380, -320, 170) },
+  { name: "Lakeside apartments", style: STYLES.apartments, angle: ROAD_ANGLE, poly: EAST_APTS, contains: (x, z) => pointInPoly(x, z, EAST_APTS), bbox: box(12, 160, 44, 140) },
+  { name: "Loom Works", style: STYLES.industrial, angle: -0.03, poly: LOOM, contains: (x, z) => pointInPoly(x, z, LOOM), bbox: box(18, 156, 150, 230) },
+  // dense residential quadrants split by Spine Road and Ring Road (street directions from the area)
+  { name: "Old Town north-west", style: STYLES.dense, angle: 0.19, contains: (x, z) => x < spineX(z) && z < 250 && !inSpecial(x, z), bbox: box(BX0, 300, BZ0, 250) },
+  { name: "Old Town north-east", style: STYLES.dense, angle: 0.24, contains: (x, z) => x >= spineX(z) && z < 240 && !inSpecial(x, z), bbox: box(-100, BX1, BZ0, 240) },
+  { name: "Banyan side", style: STYLES.dense, angle: 0.3, contains: (x, z) => x < spineX(z) && z >= 250, bbox: box(BX0, 0, 250, BZ1) },
+  { name: "Tamarind Hill", style: STYLES.dense, angle: -0.05, contains: (x, z) => x >= spineX(z) && z >= 240, bbox: box(-150, BX1, 240, BZ1) },
 ];
 
 export const NEIGHBOURHOODS = DISTRICTS.map((d) => d.name);
@@ -278,13 +276,6 @@ function blocked(x: number, z: number, radius: number): boolean {
   for (const a of AREAS) if (pointInPoly(x, z, a.pts)) return true;
   for (const l of LANDMARKS) if (Math.hypot(x - l.x, z - l.z) < 45 + radius) return true;
   return false;
-}
-
-function occupants(kind: BuildingKind, w: number, d: number, floors: number): number {
-  const area = w * d * floors;
-  // ≈ 70 m² of floor per resident (walls, stairs, shops, vacancy included); offices/sheds by day-time workers
-  const perPerson = kind === "industrial" ? 25 : kind === "commercial" ? 45 : 70;
-  return Math.max(1, Math.round(area / perPerson));
 }
 
 function generateDistrict(def: DistrictDef, rnd: Rand, buildings: Building[], streets: Road[], trees: CityLayout["trees"]) {
@@ -334,8 +325,8 @@ function generateDistrict(def: DistrictDef, rnd: Rand, buildings: Building[], st
           let floors = rnd.weighted(st.floors);
           let kind = st.kind;
           let palette = st.palette;
-          // commercial strip along Bannerghatta Road: taller shops/offices
-          if (st.tone === "dense" && Math.abs(x - bannerghattaX(z)) < 90) {
+          // commercial strip along Spine Road: taller shops/offices
+          if (st.tone === "dense" && Math.abs(x - spineX(z)) < 90) {
             floors = Math.min(9, floors + 1 + Math.floor(rnd.next() * 3));
             kind = "commercial";
             palette = [0xd6d8d8, 0xc8ced2, 0xe2dfd6, 0xbfc8cf, 0xd8cfc0];
@@ -343,7 +334,7 @@ function generateDistrict(def: DistrictDef, rnd: Rand, buildings: Building[], st
           const h = floors * FLOOR_M + (st.tone === "industrial" ? 4 : 1.2);
           buildings.push({
             x, z, w: Math.max(4, fw), d: Math.max(4, fd), rot: -a, h, floors,
-            people: occupants(kind, fw, fd, floors), kind, color: rnd.pick(palette),
+            kind, color: rnd.pick(palette),
           });
           // a tree in some back yards
           if (st.tone === "dense" && rnd.next() < 0.18) {
@@ -358,38 +349,38 @@ function generateDistrict(def: DistrictDef, rnd: Rand, buildings: Building[], st
 
 function landmarkBuildings(): Building[] {
   const r = -ROAD_ANGLE;
-  const b = (x: number, z: number, w: number, d: number, floors: number, kind: BuildingKind, color: number, landmark: string, people: number, rot = r): Building => ({
-    x, z, w, d, rot, floors, h: floors * FLOOR_M + 2, kind, color, landmark, people,
+  const b = (x: number, z: number, w: number, d: number, floors: number, kind: BuildingKind, color: number, landmark: string, rot = r): Building => ({
+    x, z, w, d, rot, floors, h: floors * FLOOR_M + 2, kind, color, landmark,
   });
   return [
-    // Mesa School of Business: main academic block + annex, set back from Bannerghatta Road
-    b(30, 26, 46, 26, 6, "landmark", 0xf2f0ea, "mesa", 420),
-    b(40, 52, 24, 16, 4, "landmark", 0xe9e6de, "mesa", 120),
-    // LV/RJ Twins Building: two identical towers on the west side of the road
-    b(-130, 356, 20, 20, 13, "landmark", 0xdfe3e6, "lvrj", 260),
-    b(-138, 388, 20, 20, 13, "landmark", 0xdfe3e6, "lvrj", 260),
-    // Hotel Metrovista
-    b(-40, -150, 18, 30, 6, "commercial", 0xd9d2c4, "metrovista", 140),
-    // Shahi Exports garment unit (large sheds)
-    b(70, 182, 70, 34, 2, "industrial", 0xa7aeb0, "shahi", 520, 0.03),
-    b(95, 214, 54, 18, 2, "industrial", 0x9ea6a8, "shahi", 260, 0.03),
-    // Aradhana Academy
-    b(-395, 185, 40, 18, 3, "school", 0xe4dccb, "aradhana", 300, -0.28),
+    // Aurora Institute: main academic block + annex, set back from Spine Road
+    b(30, 26, 46, 26, 6, "landmark", 0xf2f0ea, "aurora"),
+    b(40, 52, 24, 16, 4, "landmark", 0xe9e6de, "aurora"),
+    // Twin Spires: two identical towers on the west side of the road
+    b(-130, 356, 20, 20, 13, "landmark", 0xdfe3e6, "spires"),
+    b(-138, 388, 20, 20, 13, "landmark", 0xdfe3e6, "spires"),
+    // Orbit Hotel
+    b(-40, -150, 18, 30, 6, "commercial", 0xd9d2c4, "orbit"),
+    // Loom Works textile mill (large sheds)
+    b(70, 182, 70, 34, 2, "industrial", 0xa7aeb0, "loom", 0.03),
+    b(95, 214, 54, 18, 2, "industrial", 0x9ea6a8, "loom", 0.03),
+    // Lotus Academy
+    b(-395, 185, 40, 18, 3, "school", 0xe4dccb, "lotus", -0.28),
   ];
 }
 
 let cached: CityLayout | null = null;
 
-/** Builds (once per page) the deterministic Bangalore layout. */
-export function bangaloreLayout(): CityLayout {
+/** Builds (once per page) the deterministic Kalpa Sector layout. */
+export function sectorLayout(): CityLayout {
   if (cached) return cached;
-  const rnd = new Rand(0x6d657361); // "mesa"
+  const rnd = new Rand(0x6d657361); // fixed seed: the same city every time
   const buildings: Building[] = landmarkBuildings();
   const streets: Road[] = [];
   const trees: CityLayout["trees"] = [];
   for (const d of DISTRICTS) generateDistrict(d, rnd, buildings, streets, trees);
   // landmarks shouldn't be crowded by generated lots
-  // parks, lake banks and the Bannerghatta median get trees
+  // parks, lake banks and the Spine Road median get trees
   for (const ar of AREAS.filter((a) => a.kind === "park")) {
     const xs = ar.pts.map((p) => p[0]), zs = ar.pts.map((p) => p[1]);
     const [ax0, ax1, az0, az1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
@@ -399,13 +390,13 @@ export function bangaloreLayout(): CityLayout {
     }
   }
   for (let z = BZ0 + 20; z < BZ1 - 20; z += 22) {
-    const x = bannerghattaX(z);
+    const x = spineX(z);
     if (rnd.next() < 0.8) trees.push({ x, z, s: 3.5 + rnd.next() * 2 }); // median
   }
   const districts = DISTRICTS.filter((d) => d.poly).map((d) => ({ pts: d.poly!, tone: d.style.tone }));
   cached = {
-    id: "bangalore",
-    name: "Bangalore Strike Zone",
+    id: "kalpa",
+    name: "Kalpa Sector",
     bounds: BOUNDS,
     anchor: { x: 30, z: 30 },
     roads: ROADS,
@@ -432,13 +423,13 @@ export function placeName(x: number, z: number): string {
     }
   }
   if (best && bd < 70) return best.name;
-  if (pointInPoly(x, z, ARKERE_LAKE)) return "Arekere Lake";
-  if (distToPolyline(x, z, BANNERGHATTA) < 25) return "Bannerghatta Road";
-  if (distToPolyline(x, z, ROADS[1].pts) < 20) return "BDA 80 Feet Road";
-  if (pointInPoly(x, z, SOUTH_CITY)) return "L&T South City";
-  if (z > 420 && x > bannerghattaX(z)) return "Hulimavu";
-  if (z > 250 && x < bannerghattaX(z)) return "MS Ramaiah City";
-  return "Arekere";
+  if (pointInPoly(x, z, MIRROR_LAKE)) return "Mirror Lake";
+  if (distToPolyline(x, z, SPINE) < 25) return "Spine Road";
+  if (distToPolyline(x, z, ROADS[1].pts) < 20) return "Ring Road";
+  if (pointInPoly(x, z, BANYAN)) return "Banyan Towers";
+  if (z > 420 && x > spineX(z)) return "Tamarind Hill";
+  if (z > 250 && x < spineX(z)) return "Banyan Quarter";
+  return "Old Town";
 }
 
 export function isWater(x: number, z: number): boolean {

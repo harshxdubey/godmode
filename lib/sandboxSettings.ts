@@ -8,7 +8,7 @@ export interface SandboxSettings {
   shake: number; // 0–1 camera shake strength
   flash: number; // 0–1 flash brightness
   bloom: boolean; // High quality only
-  citySounds: boolean; // horns, sirens, fire brigade, car alarms and the breaking-news sting after strikes on people
+  citySounds: boolean; // horns, sirens, fire brigade, car alarms and the breaking-news sting after strikes on built-up places
 }
 
 export const DEFAULT_SETTINGS: SandboxSettings = { muted: false, volume: 0.7, shake: 1, flash: 1, bloom: true, citySounds: true };

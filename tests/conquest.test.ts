@@ -132,3 +132,39 @@ describe("lose condition", () => {
     expect(isOutOfOptions(playing(), true, false)).toBe(false); // still has energy
   });
 });
+
+describe("atomic energy charging (simultaneous attacks)", () => {
+  /** Same pattern SandboxApp uses: one synchronous store, every attack checks-and-charges against it. */
+  function store(s: ConquestState) {
+    let cur = s;
+    return {
+      get: () => cur,
+      dispatch: (a: ConquestAction) => (cur = conquestReducer(cur, a)),
+    };
+  }
+
+  it("two attacks in the same instant cannot both spend the last energy", () => {
+    const st = store(run(playing(), { type: "SPEND", amount: CONQUEST_LEVELS[1].energy - 50 })); // 50 left
+    const cost = 40;
+    const fire = () => {
+      const before = st.get();
+      return st.dispatch({ type: "CHARGE", amount: cost }) !== before; // launched?
+    };
+    expect([fire(), fire()]).toEqual([true, false]); // the old bug let both through
+    expect(st.get().energy).toBe(10);
+  });
+
+  it("CHARGE never goes below zero and refuses outside an attempt", () => {
+    const low = run(playing(), { type: "SPEND", amount: CONQUEST_LEVELS[1].energy - 5 });
+    expect(conquestReducer(low, { type: "CHARGE", amount: 6 })).toBe(low);
+    const briefing = initialConquest(1);
+    expect(conquestReducer(briefing, { type: "CHARGE", amount: 1 })).toBe(briefing);
+  });
+
+  it("REFUND gives back a charge whose attack could not launch, never above the level's energy", () => {
+    const charged = run(playing(), { type: "CHARGE", amount: 40 });
+    expect(run(charged, { type: "REFUND", amount: 40 }).energy).toBe(CONQUEST_LEVELS[1].energy);
+    expect(run(charged, { type: "REFUND", amount: 999 }).energy).toBe(CONQUEST_LEVELS[1].energy);
+    expect(run(charged, { type: "REFUND", amount: 40 }).spent).toBe(0);
+  });
+});

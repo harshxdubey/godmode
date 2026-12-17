@@ -4,7 +4,7 @@ import { Icon } from "./Icon";
 import { CITIES, PLANETS } from "./planets";
 import { Sheet } from "./Sheet";
 
-type TargetId = "earth" | "bangalore";
+type TargetId = "earth" | "kalpa";
 
 interface Props {
   onClose: () => void;

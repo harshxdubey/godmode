@@ -120,6 +120,10 @@ export interface AttemptResult {
 export type ConquestAction =
   | { type: "BEGIN"; at: number }
   | { type: "SPEND"; amount: number }
+  /** Atomic check-and-charge: deducts only if the full amount is affordable, otherwise returns the SAME state. */
+  | { type: "CHARGE"; amount: number }
+  /** Give back a charge whose attack could not launch (never above the level's energy). */
+  | { type: "REFUND"; amount: number }
   | { type: "WIN"; at: number }
   | { type: "FAIL"; at: number }
   | { type: "RETRY" }
@@ -162,6 +166,15 @@ export function conquestReducer(s: ConquestState, a: ConquestAction): ConquestSt
       if (s.status !== "playing" || !(a.amount > 0)) return s;
       const amount = Math.min(a.amount, s.energy); // never below zero
       return { ...s, energy: round1(s.energy - amount), spent: round1(s.spent + amount) };
+    }
+    case "CHARGE": {
+      if (!(a.amount > 0) || !canAfford(s, a.amount)) return s; // unchanged object = refused
+      return { ...s, energy: round1(s.energy - a.amount), spent: round1(s.spent + a.amount) };
+    }
+    case "REFUND": {
+      if (s.status !== "playing" || !(a.amount > 0)) return s;
+      const back = Math.min(a.amount, s.spent, CONQUEST_LEVELS[s.level].energy - s.energy);
+      return { ...s, energy: round1(s.energy + back), spent: round1(s.spent - back) };
     }
     case "WIN":
       if (s.status !== "playing") return s; // a win is decided once

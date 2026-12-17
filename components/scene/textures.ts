@@ -88,45 +88,52 @@ async function load(url: string, srgb: boolean, anisotropy: number): Promise<THR
   }
 }
 
-export function useEarthTextures(anisotropy: number): EarthTextures | null {
-  const [textures, setTextures] = useState<EarthTextures | null>(null);
+/**
+ * Earth textures are loaded ONCE per page (per anisotropy level) and shared by every stage instance.
+ * Before this, each rebuild of the 3D view — graphics-quality switch, coming back from the city, a dev hot
+ * reload — re-downloaded and decoded all three 2k maps and drew no planet until they arrived (the
+ * "blank planet" seen after hot reloads; seconds on a slow phone). A shared texture re-uploads itself
+ * into a new WebGL context automatically, so remounts now render immediately.
+ */
+const cache = new Map<number, Promise<EarthTextures>>();
 
-  useEffect(() => {
-    let cancelled = false;
-    let loaded: EarthTextures | null = null;
-    (async () => {
+export function loadEarthTextures(anisotropy: number): Promise<EarthTextures> {
+  let p = cache.get(anisotropy);
+  if (!p) {
+    p = (async () => {
       const [day, night, clouds] = await Promise.all([
         load(TEXTURE_FILES.day, true, anisotropy),
         load(TEXTURE_FILES.night, true, anisotropy),
         load(TEXTURE_FILES.clouds, false, anisotropy),
       ]);
-      const specular = null;
       const missing: string[] = [];
       if (!day) missing.push("day");
       if (!night) missing.push("night");
       if (!clouds) missing.push("clouds");
-      loaded = {
+      return {
         day: day ?? proceduralTexture("day"),
         night: night ?? proceduralTexture("night"),
         clouds: clouds ?? proceduralTexture("clouds"),
-        specular,
+        specular: null,
         missing,
       };
-      if (cancelled) disposeAll(loaded);
-      else setTextures(loaded);
     })();
+    cache.set(anisotropy, p);
+  }
+  return p;
+}
+
+export function useEarthTextures(anisotropy: number): EarthTextures | null {
+  const [textures, setTextures] = useState<EarthTextures | null>(null);
+  useEffect(() => {
+    let alive = true;
+    loadEarthTextures(anisotropy).then((t) => {
+      if (alive) setTextures(t);
+    });
     return () => {
-      cancelled = true;
-      if (loaded) disposeAll(loaded);
+      alive = false; // shared textures are kept for the page's lifetime; nothing to dispose here
     };
   }, [anisotropy]);
-
   return textures;
 }
 
-function disposeAll(t: EarthTextures) {
-  t.day.dispose();
-  t.night.dispose();
-  t.clouds.dispose();
-  t.specular?.dispose();
-}

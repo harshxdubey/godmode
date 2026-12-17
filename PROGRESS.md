@@ -85,7 +85,15 @@ restored 1700 energy, shield 100 %, resistances cleared, integrity 100, no crate
   phone viewport 375×812 (status row fixed after an overlap was found); Free Destruction: no defences, Cities hidden,
   no console errors. Screenshots: `docs/milestone2-screens/` (9).
 
+### Deployment
+Auto-deploy rule, commit 2f6716f, cached Vercel CLI: `godmode-4w5e8e7q6-harsh-43bb.vercel.app` → Ready, aliased to
+godmode-livid.vercel.app. Live check: a new visitor sees Missions 02–03 locked; with progress unlocked in the test
+browser (then cleared), Mission 02 loads Cindra with its shield; a real tap → "Shield · Absorbed", shield 91, energy
+1680, integrity 100, no console errors.
+
 ### Limitations
+- Cosmetic: a small dark debris fragment sometimes floats near the lower rim of the shield (seen before the first
+  attack too); not investigated yet.
 - Defences are scripted rules, not AI (labelled). Gemini integration is the next milestone.
 - Balance was tuned with scripted players, not with people yet; human playtests may need small energy changes.
 - The L2 "heat route" wins with almost no energy left (hard, but possible).

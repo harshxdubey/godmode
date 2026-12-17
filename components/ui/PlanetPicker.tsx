@@ -1,28 +1,82 @@
 "use client";
 
 import { Icon } from "./Icon";
-import { PLANETS } from "./planets";
+import { CITIES, PLANETS } from "./planets";
 import { Sheet } from "./Sheet";
 
-export function PlanetPicker({ onClose }: { onClose: () => void }) {
+type TargetId = "earth" | "bangalore";
+
+interface Props {
+  onClose: () => void;
+  /** The target on screen now. */
+  current?: TargetId;
+  /** Free Destruction: pick a target. Omitted → the list is information only. */
+  onSelect?: (id: TargetId) => void;
+}
+
+function Row({
+  name, swatch, stats, available, selected, onClick, square = false,
+}: { name: string; swatch: string; stats: string; available: boolean; selected: boolean; onClick?: () => void; square?: boolean }) {
+  const body = (
+    <>
+      <span className={`h-10 w-10 shrink-0 shadow-[0_0_18px_rgb(120_170_255/0.15)] ${square ? "rounded-xl" : "rounded-full"}`} style={{ background: swatch }} />
+      <div className="min-w-0 flex-1 text-left">
+        <div className="text-[15px] text-white">{name}</div>
+        <div className="gm-label mt-1 truncate normal-case tracking-[0.06em]">{stats}</div>
+      </div>
+      {!available ? (
+        <Icon name="lock" size={16} className="text-[var(--gm-faint)]" />
+      ) : selected ? (
+        <span className="h-2 w-2 rounded-full bg-[var(--gm-accent)]" aria-label="Selected" />
+      ) : (
+        <span className="h-2 w-2 rounded-full border border-white/25" aria-hidden />
+      )}
+    </>
+  );
   return (
-    <Sheet title="Planets" onClose={onClose}>
+    <li className={available ? "" : "opacity-45"}>
+      {available && onClick ? (
+        <button type="button" onClick={onClick} className="gm-focus flex w-full items-center gap-4 py-3.5" aria-pressed={selected}>
+          {body}
+        </button>
+      ) : (
+        <div className="flex items-center gap-4 py-3.5">{body}</div>
+      )}
+    </li>
+  );
+}
+
+export function PlanetPicker({ onClose, current = "earth", onSelect }: Props) {
+  const fmt = (stats: { value: string; unit?: string }[]) => stats.map((s) => `${s.value}${s.unit ? ` ${s.unit}` : ""}`).join("  ·  ");
+  return (
+    <Sheet title="Targets" onClose={onClose}>
+      <div className="gm-label mt-2">Planets</div>
       <ul className="mt-1 divide-y divide-white/[0.06]">
         {PLANETS.map((p) => (
-          <li key={p.id} className={`flex items-center gap-4 py-3.5 ${p.available ? "" : "opacity-45"}`}>
-            <span className="h-10 w-10 shrink-0 rounded-full shadow-[0_0_18px_rgb(120_170_255/0.15)]" style={{ background: p.swatch }} />
-            <div className="min-w-0 flex-1">
-              <div className="text-[15px] text-white">{p.name}</div>
-              <div className="gm-label mt-1 truncate normal-case tracking-[0.06em]">
-                {p.stats.map((s) => `${s.value}${s.unit ? ` ${s.unit}` : ""}`).join("  ·  ")}
-              </div>
-            </div>
-            {p.available ? (
-              <span className="h-2 w-2 rounded-full bg-[var(--gm-accent)]" aria-label="Selected" />
-            ) : (
-              <Icon name="lock" size={16} className="text-[var(--gm-faint)]" />
-            )}
-          </li>
+          <Row
+            key={p.id}
+            name={p.name}
+            swatch={p.swatch}
+            stats={fmt(p.stats)}
+            available={p.available}
+            selected={p.id === current}
+            onClick={p.id === "earth" && onSelect ? () => onSelect("earth") : undefined}
+          />
+        ))}
+      </ul>
+      <div className="gm-label mt-5">Cities</div>
+      <ul className="mt-1 divide-y divide-white/[0.06]">
+        {CITIES.map((c) => (
+          <Row
+            key={c.id}
+            name={c.name}
+            swatch={c.swatch}
+            stats={onSelect ? fmt(c.stats) : "Free Destruction only"}
+            available={!!onSelect}
+            selected={c.id === current}
+            onClick={onSelect ? () => onSelect(c.id) : undefined}
+            square
+          />
         ))}
       </ul>
     </Sheet>

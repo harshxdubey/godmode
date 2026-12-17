@@ -15,11 +15,54 @@ Only real, observed evidence goes here. Nothing in this file is simulated.
 | Real-world population + regional voices | ✅ Deployed (auto-deploy rule) | 16 Dec 2026 |
 | Voices replaced by havoc sounds + news sting | ✅ Deployed (auto-deploy rule) | 16 Dec 2026 |
 | Deeper damage + 3× tougher planet | ✅ Deployed (auto-deploy rule) | 16 Dec 2026 |
+| Bangalore Strike Zone — first playable city | ✅ Deployed (auto-deploy rule); awaiting owner review | 17 Dec 2026 |
 | Conquest L2–L3 + planetary defences | ⏳ Waits for owner's Level 1 playtest | — |
 | 4 · Runtime AI (Gemini) — defence choice, Power Forge | ⏳ Later (old CHAOS opponent plan cancelled) | — |
 | 5 · Deploy core | ⏳ Not started (needs approval) | — |
 | 6 · User testing | ⏳ Not started | — |
 | 7 · Stretch modes | ⏳ Not started | — |
+
+---
+
+## Bangalore Strike Zone — first playable city — 17 Dec 2026
+
+**Owner request (pasted prompt + Google Maps screenshot of Arekere):** a separate city-scale map centred on Mesa School
+of Business with the LV/RJ Twins, Bannerghatta Main Road, Arekere Lake, BDA 80 Feet Road and South City; original
+stylised 3D (no Google tiles); selectable alongside Earth; existing powers; reset/re-centre; stop after the first
+playable version for review.
+
+**How it's built**
+- `sandbox/city/bangaloreLayout.ts` — 2.4 km × 2.4 km zone, origin = Mesa. Anchors (roads, lake, landmarks, South
+  City, Shahi Exports, open plot) placed from the owner's screenshot at ≈0.7 m per pixel; everything else (≈13,000
+  buildings in 7 districts, local streets, trees) generated deterministically with the area's street directions.
+  Not survey-accurate; no map data shipped.
+- `sandbox/city/cityModel.ts` — pure destruction state: building health/burn/ice, a 256² ground grid (crater depth,
+  scorch, ice, lava). People per building from floor area (≈70 m²/person; sheds/offices by workers): ≈140,600 in the
+  zone — an estimate, not census data. Zone integrity = % of building volume standing.
+- `sandbox/city/cityFrame.ts` — maps city metres to the game's planet directions, so validateAction / tryRun /
+  runAction, the meteor planner, sounds and settings all work unchanged (1 planet radian = 1,600 m).
+- `components/city/*` — CityStage implements the same SandboxSceneApi as the planet: instanced buildings (lit windows
+  at dusk, fire inside burning buildings, collapse to rubble), canvas-painted base map + damage-driven ground shader
+  (craters, laterite soil, scorch, ice, lava), lake shader, trees, Mesa marker, low-text labels, map controls
+  (drag pan, pinch/scroll zoom, two-finger/right-drag rotate, re-centre to Mesa), city-scale effects for all six powers.
+- SandboxApp: target switch (Earth / Bangalore, Free Destruction only; each keeps its own damage), HUD shows zone
+  integrity and estimated people, strike readout names the place, landmark-destroyed toasts, horns/sirens/news sounds,
+  reset restores the zone. Targets button now also on phones.
+
+**Measured (dev browser):** asteroid on Mesa → "Mesa School of Business destroyed", ≈1,500 killed, zone 99.4 %;
+freeze, meteor shower, laser, black hole and meltdown all fire through the normal path with no console errors;
+switching Earth ↔ Bangalore keeps both worlds' damage; phone viewport works.
+
+**Fixed while testing:** a dark plane outside the zone covered every crater (craters looked like flat black discs) — now
+cut out around the zone; impact flash whited out the whole city — scaled to the crater; meltdown covered the whole map
+— now ~400 m; drei `<Html>` labels caused React unmount errors — replaced by a plain DOM label layer.
+
+**Checks (real):** tests 87/87 (11 new city tests: layout, landmarks, no buildings on the road/lake, coordinate
+round-trip, local damage, freeze vs asteroid, reset), typecheck, lint, build.
+
+**Not done / limitations:** no real building footprints (OpenStreetMap could add them — needs a download approval);
+Conquest has no city levels; phone frame rate not measured (desktop dev build ~30 ms/frame during a meltdown with
+1,400 particles); taps on tall buildings hit the roof, laser drags aim at ground level.
 
 ---
 

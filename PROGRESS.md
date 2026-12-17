@@ -60,6 +60,10 @@ cut out around the zone; impact flash whited out the whole city — scaled to th
 **Checks (real):** tests 87/87 (11 new city tests: layout, landmarks, no buildings on the road/lake, coordinate
 round-trip, local damage, freeze vs asteroid, reset), typecheck, lint, build.
 
+**Deployed:** `godmode-pj5go8j1p-harsh-43bb.vercel.app` → https://godmode-livid.vercel.app (the `npx vercel` cache wanted a
+newer CLI; deployed with the already-cached Vercel CLI 69.2.0, nothing downloaded). Live: Targets → Bangalore Strike Zone
+loads; a real tap on Mesa showed "Mesa School of Business destroyed.", integrity 99.4, ≈139 K people left; no console errors.
+
 **Not done / limitations:** no real building footprints (OpenStreetMap could add them — needs a download approval);
 Conquest has no city levels; phone frame rate not measured (desktop dev build ~30 ms/frame during a meltdown with
 1,400 particles); taps on tall buildings hit the roof, laser drags aim at ground level.

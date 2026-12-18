@@ -5,6 +5,19 @@
 > **Free Destruction** (`/sandbox`, unlimited) and **Conquest** (`/conquest`, 3-level campaign). The old Phase 4
 > (adaptive CHAOS opponent) is cancelled. Sections below the line marked *History* describe the earlier plan.
 
+## Doomsday Protocol — story mode expansion (18 Dec 2026)
+
+Original story inspired by cosmic-scale incursion comics; no third-party characters, art, logos or music.
+- **D1 · Chapter I "The Final Incursion"** — home entry, real-time cinematic, two independent worlds, rift, countdown,
+  gravity/pulse/stabilizer + six powers on fragments, win/alt/lose endings, collision sequence, mobile. ✅ built locally,
+  awaiting owner review (not deployed).
+- **D2 · Chapter II "The Galactic Siege"** — alien world, mothership, instanced fleets, shield generators, reinforcements.
+  After D1 approval.
+- **D3 · Chapter III "The Last Reality"** — fragmented world, the Architect (holographic interface), branching endings.
+- **D4 · AI story intelligence** — Gemini story director choosing only from the legal event lists, RAG over a local
+  lore/rules knowledge base, developer debug panel. Note from the owner's brief: if the mandatory hackathon AI is
+  still incomplete, it comes before D2/D3.
+
 ## Current plan — Conquest
 
 Order agreed with the owner (stop after D for review):

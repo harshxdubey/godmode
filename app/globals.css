@@ -180,3 +180,52 @@ body {
 .gm-range::-webkit-slider-thumb { -webkit-appearance: none; margin-top: -10.5px; height: 24px; width: 24px; border-radius: 9999px; background: #fff; box-shadow: 0 2px 8px rgb(0 0 0 / 0.4); }
 .gm-range::-moz-range-thumb { height: 24px; width: 24px; border: 0; border-radius: 9999px; background: #fff; }
 }
+
+/* ---------------- Doomsday Protocol: deep-space black, dark crimson, cosmic purple, restrained metal ---------------- */
+.dd-label { font-size: 10px; letter-spacing: 0.28em; text-transform: uppercase; color: rgb(238 242 248 / 0.5); }
+.dd-wordmark {
+  background: linear-gradient(180deg, #ffffff 0%, #d9d4e4 45%, #8d8299 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  text-shadow: 0 0 40px rgb(255 42 80 / 0.18);
+}
+.dd-title { background: radial-gradient(ellipse at 50% 55%, rgb(60 8 28 / 0.35), rgb(1 1 5 / 0.82) 70%); }
+.dd-begin {
+  background: linear-gradient(135deg, rgb(120 14 40 / 0.9), rgb(60 20 110 / 0.9));
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16), 0 0 40px rgb(255 42 80 / 0.25);
+  transition: transform 0.2s var(--gm-ease), box-shadow 0.3s var(--gm-ease);
+}
+.dd-begin:hover { box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.3), 0 0 60px rgb(255 42 80 / 0.4); }
+.dd-begin:active { transform: scale(0.97); }
+.dd-vignette { background: radial-gradient(ellipse at center, transparent 50%, rgb(0 0 0 / 0.6) 100%); }
+.dd-danger { background: radial-gradient(ellipse at center, transparent 35%, rgb(120 0 30 / 0.55) 100%); transition: opacity 0.4s linear; }
+.dd-letterbox { background: linear-gradient(180deg, #000 0, #000 9%, transparent 9%, transparent 91%, #000 91%); animation: gm-fade 1.2s var(--gm-ease) both; }
+.dd-transmission { animation: dd-transmit 3.4s var(--gm-ease) both; text-shadow: 0 0 24px rgb(0 0 0 / 0.8); }
+.dd-rule { position: relative; padding-top: 10px; }
+.dd-rule::before { content: ""; position: absolute; left: 50%; top: 0; width: 28px; height: 1px; margin-left: -14px; background: #ff2a50; }
+.dd-clock-in { animation: gm-rise 0.9s var(--gm-ease) both; }
+.dd-dock { scrollbar-width: none; }
+.dd-dock::-webkit-scrollbar { display: none; }
+.dd-home {
+  background: linear-gradient(120deg, rgb(70 6 24 / 0.85), rgb(28 10 58 / 0.85));
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14), 0 10px 40px rgb(120 0 40 / 0.35);
+}
+.dd-home::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / 0.12) 50%, transparent 70%);
+  background-size: 250% 100%; animation: dd-sheen 5s ease-in-out infinite;
+}
+@keyframes dd-transmit {
+  0% { opacity: 0; transform: translateY(6px); filter: blur(4px); }
+  12% { opacity: 1; transform: none; filter: none; }
+  80% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes dd-sheen { 0%, 60% { background-position: 120% 0; } 100% { background-position: -120% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .dd-transmission, .dd-letterbox, .dd-clock-in, .dd-home::after { animation: none; }
+  .dd-transmission { opacity: 1; }
+}
+@media (max-width: 640px) {
+  /* the power dock scrolls sideways on phones: fade the edge so the rest reads as "more" */
+  .dd-dock { -webkit-mask-image: linear-gradient(90deg, #000 82%, transparent); mask-image: linear-gradient(90deg, #000 82%, transparent); }
+}

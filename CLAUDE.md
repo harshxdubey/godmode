@@ -42,13 +42,20 @@ Persistent instructions for Claude Code in this repository. Read this first in e
   `legalDefenceChoices()` → `applyDefenceChoice()`; an AI may propose an id, never numbers. Defences can never heal,
   exceed the shield max or regeneration budget, or block the core meltdown. Today a scripted director picks (HUD says
   "Scripted"). Visuals in `components/scene/defence/`; balance harness `sandbox/balance.ts` + `tests/defences.test.ts`.
+- **Doomsday Protocol (story mode, `/doomsday`):** mission rules only in `sandbox/doomsday/incursion.ts` (pure);
+  chapters/lore in `sandbox/doomsday/chapters.ts`; two independent worlds (own damage grid + effects engine each) in
+  `components/doomsday/`. Story events only via `legalStoryEvents()` → `applyStoryEvent()` (AI in D4 may pick an id,
+  never numbers). Progress in `lib/doomsdayProgress.ts`, separate from Conquest. **Owner (18 Dec 2026): do not deploy
+  Doomsday publicly without explicit approval** — this overrides auto-deploy for this expansion.
 - **Phase 4 AI provider:** Gemini (`@google/genai`, free tier). Env: `AI_PROVIDER`, `GEMINI_API_KEY`, `GEMINI_MODEL`.
   Never ask for the key in chat; no paid tools/billing without the owner's permission.
 
 ## Layout
 ```
-app/                 routes: / (home), /sandbox (Free Destruction), /conquest (Conquest)
+app/                 routes: / (home), /sandbox (Free Destruction), /conquest (Conquest), /doomsday (Doomsday Protocol)
 components/home/     home screen
+components/doomsday/ Doomsday Protocol app, 3D stage (two worlds), rift visuals
+sandbox/doomsday/    Doomsday mission rules, chapters, balance harness
 components/sandbox/  SandboxApp (both modes), HUD, toolbar, Conquest panels, debug panel
 components/scene/    R3F planet, shaders, damage field, effects engine
 sandbox/             registry, actions, reducer, planetDamage, conquest rules

@@ -18,10 +18,103 @@ Only real, observed evidence goes here. Nothing in this file is simulated.
 | Bangalore Strike Zone — first playable city (now the fictional Kalpa Sector) | ✅ Deployed (auto-deploy rule) | 17 Dec 2026 |
 | Milestone 1 · Critical fixes (atomic energy, blank planet, fictional city, structural stats, environmental sound) | ✅ Deployed; approved by owner | 17 Dec 2026 |
 | Milestone 2 · Conquest complete (L2 Cindra, L3 Nyxara, defence engine) | ✅ Deployed (auto-deploy rule); awaiting owner review | 17 Dec 2026 |
+| Doomsday Protocol · Phase D1 (Chapter I: The Final Incursion) | ✅ Built and checked locally — **not deployed** (owner approval required); awaiting review | 18 Dec 2026 |
 | 4 · Runtime AI (Gemini) — defence choice, Power Forge | ⏳ Later (old CHAOS opponent plan cancelled) | — |
 | 5 · Deploy core | ⏳ Not started (needs approval) | — |
 | 6 · User testing | ⏳ Not started | — |
 | 7 · Stretch modes | ⏳ Not started | — |
+
+---
+
+## Doomsday Protocol · Phase D1 — Chapter I "The Final Incursion" — 18 Dec 2026
+
+Checkpoint before starting: Git tag `pre-doomsday`. A third mode at `/doomsday`; Free Destruction, Conquest (and its saved
+progress), all six powers, permanent damage, settings and mobile controls are untouched (checked in the browser below).
+**Not deployed** — the owner asked to approve public deploys for this expansion. No AI is used yet (D4).
+
+### Built
+- **Home:** three modes. Doomsday Protocol is the top, cinematic tile (dark crimson → cosmic purple, metallic sheen).
+- **Original story** (all names original): two realities are merging; Veyra (our world, a blue ocean planet) and Veyra-Ω
+  (the same world from the other reality — same geography, wine-dark seas, crimson fissures). The Architect is named
+  in the chapter list and story events only; he appears properly in Chapter III.
+- **Title card → real-time cinematic (21 s, skippable)** in Three.js: darkness and stars → slow push-in on Veyra → the
+  rift tears open → Veyra-Ω emerges through it → red dimensional lightning → the camera pulls back → countdown 03:00.
+  The three transmissions from the brief, letterbox bars, procedural swell/rift/lightning/tick sounds. No video.
+- **Two independent planets in one scene:** each has its own damage grid, damage field, effects engine, rotation,
+  atmosphere, clouds, integrity and planet model, so every existing power (and craters, burns, ice, melt, the
+  destruction sequence) works on either world, independently.
+- **Mission rules** `sandbox/doomsday/incursion.ts` (pure): 180 s countdown, distance, rift strength (stability = 100 − rift),
+  energy 2300, both integrities. The rift grows on its own, per live fragment and as the worlds close; the worlds close
+  faster as the rift grows. Player tools (direct taps on the 3D scene):
+  - **Energy pulse** (tap the rift, 45): −5 rift; rapid pulses lose strength (the rift adapts).
+  - **Stabilizer** (tap the rift, 110): field for 9 s — approach ×0.25, rift growth ×0.2; 16 s cooldown.
+  - **Gravity well** (tap a world, 70): pushes the worlds 0.7 apart; strains the rift slightly; 2.5 s cooldown.
+  - **Six cosmic powers:** on a world they do their normal permanent damage (asteroid/meteor hits also nudge the struck
+    world away); on an **unstable fragment** (spawned by the rift every 11 s, up to 4) they shatter it (min. 30 energy).
+    Ignored fragments strike their world (crater + damage) and feed the rift.
+- **Endings (game state only):** *Sealed* (stability 100 %) = win; *Sacrifice* (one world destroyed — the rift loses its
+  anchor) = alternative ending, 1 star; *Collision*, *Fusion* (countdown ends) and *Exhausted* (no affordable action,
+  nothing working, 1.5 s) = losses. Collision sequence: the worlds fall together, flash, shake, the existing destruction
+  plays on both. Score/stars/best stored per browser (`lib/doomsdayProgress.ts`, separate from Conquest).
+- **Story director (scripted, labelled "Scripted"):** rift surge, fragment storm, boundary tremor — chosen only from
+  `legalStoryEvents()` and applied by `applyStoryEvent()` (unknown/illegal ids refused; no event touches energy, the
+  countdown, integrity or score; uses, spacing and "not in the last seconds" are bounded). This is the slot Gemini will
+  choose from in D4.
+- **Visuals** `components/doomsday/RiftVisuals.ts`: rift tear shader (dark void, crimson/violet swirl, lensing halo),
+  dimensional lightning, cyan stabilizer lattice, pulse/gravity/seal shockwaves, instanced crystal fragments with glow
+  and shatter bursts; film grade (vignette + crimson tint as the worlds close). **Audio** `lib/doomsdayAudio.ts`: fully
+  procedural Web Audio score and cues (no samples/licences), respects mute/volume.
+- **HUD:** countdown, three thin meters (stability, separation, energy), both world integrities, one objective line,
+  short transmissions, the dock (3 Doomsday tools + 6 powers). Pause and mute.
+
+### Balance (actual)
+Headless (`sandbox/doomsday/balance.ts`, real rules, decisions once per second):
+
+| Player | Ending | Time | Energy left |
+|---|---|---|---|
+| Idle | collision | 85 s | — |
+| Pulse spam | exhausted | 50 s | 5 |
+| Gravity only | fusion (time ran out) | 180 s | — |
+| Hasty (pulses before the rift settles) | exhausted | 134 s | 5 |
+| Patient (pulse-led) | **sealed** | 115 s | 530 |
+| Guardian (field + fragments + gravity) | **sealed** | 65 s | 940 |
+| Sacrifice (meltdowns on Veyra-Ω) | **sacrifice** | 105 s | 540 |
+
+Real game (dev server, in-page test bot using the same tap handlers; dev-only time warp because the browser pane was
+throttled to ~1.5 fps while the app window was not in view):
+- At 1900 energy the guardian bot **lost** in the real game twice (exhausted at 150 s with 6× time; collision at 168 s
+  with 2× time, rift down to 9 % at 103 s). Real play is harder than the sim (reaction time, tool switching), so energy
+  was raised to **2300**; the losing strategies still lose headlessly.
+- At 2300 (2× time): **sealed at 103 s, 455 energy left, both worlds 100 %, 3★, score 3,179, "New record"**.
+- Idle in the real game: collision at 85 s → collision sequence → "Mission failed · Incursion"; Try again reset energy
+  to 2300, both worlds to 100 %, no craters.
+
+### Checks (actual)
+- Tests **133/133** (8 files; 22 new in `tests/doomsday.test.ts`: cinematic gate, countdown, approach, collision,
+  fusion, gravity, pulse fatigue, stabilizer bounds, fragments spawn/strike/shatter, energy cannot be bypassed,
+  independent integrity + sacrifice, sealing, reset, story-event validation ×4, balance ×4, chapters, layout).
+  Typecheck 0, lint 0, production build OK (`/doomsday` static).
+- Browser (dev): real mouse clicks — pulse on the rift (−45, rift ↓), gravity on Veyra (−70, cooldown), asteroid on
+  Veyra-Ω (crater and damage on that world only, other world 100 %), asteroid tap on a fragment on the 375×812 phone
+  viewport (shattered, −30, no damage to the world behind it). Cinematic watched at real speed (60 fps measured on the
+  title screen). Desktop 1280×800 and phone 375×812 layouts. Free Destruction (crater, no defences) and Conquest
+  (saved progress intact, energy charged) still work. Console clean after fixing a duplicate React key.
+- Bugs found and fixed during the checks: countdown showed "T+02:59" (shared clock formatter) → own formatter; worlds
+  clipped behind the HUD on phones → reframed; additive blending made the rift a hollow ring → dark void; fragment taps
+  went to the planet behind → screen-space picking (44 px); duplicate React key; collision panel covered the
+  destruction too soon → held 7.5 s.
+- Screenshots: `docs/doomsday-screens/` (12).
+
+### Limitations
+- Most real-game runs used the dev time warp (throttled pane); one cinematic and the clicks above ran at real speed.
+- The **sacrifice ending was verified headlessly and in unit tests only**, not end-to-end in the browser.
+- One fixed power level (2) in Doomsday (no intensity picker, to keep the HUD minimal).
+- On fragments, the six powers use one shared shatter effect (not their full planet effect).
+- The collision is a cinematic approximation: the worlds overlap, flash and break with the existing destruction.
+- Two full planet engines run at once: real-phone frame rate not measured. I cannot hear the audio myself — sound
+  cues were not listened to, only checked to run without errors.
+- No Gemini/RAG yet (D4); story events and transmissions are scripted and labelled. Chapters II–III are locked.
+- On phones the power dock scrolls sideways (fade hint on the right edge).
 
 ---
 

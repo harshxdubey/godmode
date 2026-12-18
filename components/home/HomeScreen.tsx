@@ -11,7 +11,7 @@ import { LEVEL_IDS } from "@/sandbox/conquest";
 
 const PlanetScene = dynamic(() => import("@/components/scene/PlanetScene"), { ssr: false });
 
-/** The planet is the interface. Two ways in, nothing else. */
+/** The planet is the interface. Three ways in, nothing else. */
 export function HomeScreen() {
   const quality = useQuality();
   const progress = useConquestProgress();
@@ -44,6 +44,17 @@ export function HomeScreen() {
         className="absolute inset-x-0 bottom-0 flex flex-col gap-2 px-6 pb-[max(28px,env(safe-area-inset-bottom))] sm:left-10 sm:right-auto sm:w-[360px] sm:px-0 sm:pb-12"
         aria-label="Game modes"
       >
+        <Link
+          href="/doomsday"
+          className="dd-home gm-focus gm-rise relative flex min-h-[68px] items-center justify-between overflow-hidden rounded-[22px] px-6 text-white transition active:scale-[0.98]"
+          style={{ animationDelay: "120ms" }}
+        >
+          <span className="flex flex-col items-start gap-1">
+            <span className="text-[9px] tracking-[0.34em] text-[#ff8aa0]/80">NEW · STORY</span>
+            <span className="text-[15px] font-light tracking-[0.22em]">DOOMSDAY PROTOCOL</span>
+          </span>
+          <Icon name="chevron" size={18} className="text-white/70" />
+        </Link>
         <Link href="/conquest" className="gm-primary gm-focus gm-rise justify-between" style={{ animationDelay: "200ms" }}>
           <span>Conquest</span>
           <span className="flex items-center gap-3">

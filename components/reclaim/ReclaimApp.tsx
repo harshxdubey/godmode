@@ -2,7 +2,7 @@
 
 // Doomsday: Reclaim. Flow: planet map (R1) → dive → dropship descent → third-person mission (R2/R3)
 // → extraction → back to orbit, where the territory turns green and its neighbours open.
-// Desktop: WASD move · mouse aim (click to lock) · left click fire · Space jump · Shift dodge · Q Nova · Esc pause.
+// Desktop: WASD move · mouse aim (click to lock) · left click or F fire · Space jump · Shift dodge · Q Nova · Esc pause.
 // Touch: left thumb moves, right thumb drags to aim, buttons fire / jump / dodge / Nova (aim assist is stronger).
 
 import dynamic from "next/dynamic";
@@ -63,6 +63,8 @@ export function ReclaimApp() {
   const [mapKey, setMapKey] = useState(0);
   const [ready, setReady] = useState(false);
   const [paused, setPaused] = useState(false);
+  const pausedRef = useRef(false);
+  useEffect(() => { pausedRef.current = paused; }, [paused]);
   const [hud, setHud] = useState<Hud | null>(null);
   const [toast, setToast] = useState<{ n: number; text: string } | null>(null);
   const [hitMark, setHitMark] = useState(0);
@@ -225,7 +227,14 @@ export function ReclaimApp() {
       c.yaw -= e.movementX * 0.0024;
       c.pitch = Math.max(-0.75, Math.min(0.55, c.pitch - e.movementY * 0.0022));
     };
-    const mdown = (e: MouseEvent) => { if (e.button === 0 && document.pointerLockElement) input.current.fire = true; };
+    // Left click fires whether or not the mouse is captured: pointer lock can fail on some laptops/browsers, or be
+    // released with Esc, and shooting must never depend on it. Clicks on HUD buttons don't fire.
+    const mdown = (e: MouseEvent) => {
+      if (e.button !== 0 || pausedRef.current) return;
+      const t = e.target as HTMLElement | null;
+      if (!document.pointerLockElement && (!t || !stageWrap.current?.contains(t) || t.closest("button"))) return;
+      input.current.fire = true;
+    };
     const mup = (e: MouseEvent) => { if (e.button === 0) input.current.fire = false; };
     const lockChange = () => {
       const l = !!document.pointerLockElement;
@@ -484,7 +493,7 @@ export function ReclaimApp() {
               </div>
               {!touch && !locked && !paused && (s.objective === 0 || s.time < 12) && (
                 <div className="pointer-events-none absolute inset-x-0 bottom-[30%] text-center">
-                  <p className="rc-hint">Click to aim · WASD move · Space jump · Shift dodge · Q Nova</p>
+                  <p className="rc-hint">Click or F to fire · mouse to aim · WASD move · Space jump · Shift dodge · Q Nova</p>
                 </div>
               )}
               {/* top-right: pause / sound */}

@@ -5,6 +5,20 @@
 > **Free Destruction** (`/sandbox`, unlimited) and **Conquest** (`/conquest`, 3-level campaign). The old Phase 4
 > (adaptive CHAOS opponent) is cancelled. Sections below the line marked *History* describe the earlier plan.
 
+## Doomsday: Reclaim — third-person campaign (18 Dec 2026, branch `reclaim-r1-r3`)
+
+Planet Aether Prime, six territories. Inspired by (never copied from) XCOM 2, Halo, Returnal, Titanfall 2, Destiny 2,
+Dead Space. Only CC0 assets (`ASSET_LICENSES.md`). No public deploy without owner approval.
+- **R1 · Foundation** — skills, assets, licences, campaign map, territory states, persistence. ✅ local
+- **R2 · Landing Zone** — terrain, outpost, player controller, combat, enemies, Warden, checkpoints. ✅ local
+- **R3 · Loop + polish** — descent/extract cinematics, results, XP/equipment, liberation reveal, mobile controls. ✅ local,
+  **awaiting owner review** (stop point).
+- **R4 · Remaining territories** — Fallen City, Energy Nexus, Forbidden Forest, Imperial Shipyard, Emperor's Citadel,
+  one at a time, each reviewed. Only after R1–R3 approval.
+- **R5 · Live Alien Commander** — Gemini picks only from `legalCommanderChoices()`; server route; RAG over local
+  lore/rules; scripted fallback stays and stays labelled.
+- **R6 · QA, performance on real phones, deploy** — only with owner approval.
+
 ## Doomsday Protocol — story mode expansion (18 Dec 2026)
 
 Original story inspired by cosmic-scale incursion comics; no third-party characters, art, logos or music.

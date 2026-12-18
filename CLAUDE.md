@@ -47,15 +47,25 @@ Persistent instructions for Claude Code in this repository. Read this first in e
   `components/doomsday/`. Story events only via `legalStoryEvents()` → `applyStoryEvent()` (AI in D4 may pick an id,
   never numbers). Progress in `lib/doomsdayProgress.ts`, separate from Conquest. **Owner (18 Dec 2026): do not deploy
   Doomsday publicly without explicit approval** — this overrides auto-deploy for this expansion.
+- **Doomsday: Reclaim (`/reclaim`, third-person campaign):** pure deterministic mission sim in
+  `sandbox/reclaim/mission.ts` (1/60 s substeps), analytic terrain `sandbox/reclaim/terrain.ts` shared by physics and
+  rendering, territories/progress rules in `sandbox/reclaim/territories.ts`, commander in `sandbox/reclaim/commander.ts`
+  (`legalCommanderChoices()` → `applyCommanderChoice()`; scripted fallback labelled SCRIPTED). Rendering in
+  `components/reclaim/`. React Compiler lint: mutate three.js objects only through JSX refs (`xRef.current`) inside
+  `useFrame`, never memo values or props. CC0 assets only, logged in `ASSET_LICENSES.md`. **Do not deploy without approval.**
 - **Phase 4 AI provider:** Gemini (`@google/genai`, free tier). Env: `AI_PROVIDER`, `GEMINI_API_KEY`, `GEMINI_MODEL`.
   Never ask for the key in chat; no paid tools/billing without the owner's permission.
 
 ## Layout
 ```
-app/                 routes: / (home), /sandbox (Free Destruction), /conquest (Conquest), /doomsday (Doomsday Protocol)
+app/                 routes: / (home), /sandbox, /conquest, /doomsday, /reclaim (Doomsday: Reclaim)
 components/home/     home screen
 components/doomsday/ Doomsday Protocol app, 3D stage (two worlds), rift visuals
 sandbox/doomsday/    Doomsday mission rules, chapters, balance harness
+components/reclaim/  Reclaim map, Landing Zone scene, actors, FX, app/HUD
+sandbox/reclaim/     Reclaim mission sim, terrain, territories, commander
+public/assets/reclaim/ CC0 models/HDRI/textures (see ASSET_LICENSES.md)
+.claude/skills/      Anthropic + project game-* skills
 components/sandbox/  SandboxApp (both modes), HUD, toolbar, Conquest panels, debug panel
 components/scene/    R3F planet, shaders, damage field, effects engine
 sandbox/             registry, actions, reducer, planetDamage, conquest rules

@@ -55,6 +55,17 @@ export function HomeScreen() {
           </span>
           <Icon name="chevron" size={18} className="text-white/70" />
         </Link>
+        <Link
+          href="/reclaim"
+          className="rc-home gm-focus gm-rise relative flex min-h-[60px] items-center justify-between overflow-hidden rounded-[22px] px-6 text-white transition active:scale-[0.98]"
+          style={{ animationDelay: "160ms" }}
+        >
+          <span className="flex flex-col items-start gap-1">
+            <span className="text-[9px] tracking-[0.34em] text-[#ffc56e]/80">NEW · CAMPAIGN</span>
+            <span className="text-[14px] font-light tracking-[0.22em]">DOOMSDAY: RECLAIM</span>
+          </span>
+          <Icon name="chevron" size={18} className="text-white/70" />
+        </Link>
         <Link href="/conquest" className="gm-primary gm-focus gm-rise justify-between" style={{ animationDelay: "200ms" }}>
           <span>Conquest</span>
           <span className="flex items-center gap-3">

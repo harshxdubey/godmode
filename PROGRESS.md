@@ -19,12 +19,64 @@ Only real, observed evidence goes here. Nothing in this file is simulated.
 | Milestone 1 · Critical fixes (atomic energy, blank planet, fictional city, structural stats, environmental sound) | ✅ Deployed; approved by owner | 17 Dec 2026 |
 | Milestone 2 · Conquest complete (L2 Cindra, L3 Nyxara, defence engine) | ✅ Deployed (auto-deploy rule); awaiting owner review | 17 Dec 2026 |
 | Doomsday Protocol · Phase D1 (Chapter I: The Final Incursion) | ✅ Deployed with the owner's approval; awaiting playtest review | 18 Dec 2026 |
+| Doomsday: Reclaim · R1–R3 (campaign map + Landing Zone, playable end to end) | ✅ Built and committed on branch `reclaim-r1-r3`; **not deployed** — awaiting owner review | 18 Dec 2026 |
 | 4 · Runtime AI (Gemini) — defence choice, Power Forge | ⏳ Later (old CHAOS opponent plan cancelled) | — |
 | 5 · Deploy core | ⏳ Not started (needs approval) | — |
 | 6 · User testing | ⏳ Not started | — |
 | 7 · Stretch modes | ⏳ Not started | — |
 
 ---
+
+
+## Doomsday: Reclaim · R1–R3 — 18 Dec 2026 (branch `reclaim-r1-r3`, NOT deployed)
+
+Third-person sci-fi campaign at `/reclaim`. Planet Aether Prime, six territories; only the **Landing Zone** is built
+(owner rule: no other environments until the first is playable and reviewed). Checkpoint tag `pre-reclaim` = `a3069ed`.
+
+**What exists**
+- Campaign map: procedural planet, six territories (red occupied / amber contested / green liberated), selection
+  card, dive-in camera, liberation reveal animation on return, XP / rank / equipment, progress in localStorage
+  (`godmode:reclaim-progress`, separate from Conquest and Doomsday).
+- Landing Zone mission: descent cinematic (skippable) → advance → clear outpost → light both conduits within 5 s
+  (barrier drops) → pass the gate (checkpoint) → plaza wave chosen by the Alien Commander → Warden mini-boss
+  (3 phases) → hold the beacon 8 s → extraction → results (time, kills, accuracy, redeploys, XP, stars, unlocks).
+- Player: run, jump, dodge (i-frames), aim, blaster with heat, Nova shockwave, shield + regen, 3 lives, respawn at
+  checkpoint. Enemies: drones, guardians, Warden (all robots, telegraphed attacks).
+- Alien Commander: picks only from `legalCommanderChoices()`, validated by `applyCommanderChoice()`. Today it is a
+  scripted fallback; the HUD says **SCRIPTED**. No Gemini call is made (not per shot, not per frame, not at all yet).
+- Desktop controls (WASD, mouse + pointer lock, Space, Shift, Q, F, Esc) and touch controls (left stick, right look,
+  FIRE / NOVA / DODGE / JUMP buttons). Procedural Web Audio (no downloaded sound files).
+- Assets: 46 Quaternius CC0 GLBs, Poly Haven CC0 HDRI + 2 PBR texture sets — see `ASSET_LICENSES.md`.
+  No commercial-game assets; reference notes only in `references/reclaim/REFERENCES.md`.
+- Skills: `.claude/skills/` (3 official Anthropic skills + 10 project game-* skills). Playwright MCP registered.
+
+**Real results**
+- `npm test`: **154/154 passed** (9 files; `tests/reclaim.test.ts` 21 tests — territories, terrain, movement, combat,
+  commander validation, full-mission bot runs: an aiming bot wins, a standing-still player loses).
+- `npm run typecheck`: clean. `npm run lint`: clean. `npm run build`: passed, `/reclaim` prerendered static.
+- Browser (dev server, 1280×800): a scripted in-page bot playing through real key events completed the whole
+  mission twice. Run 1: 2:33, 13 kills, 61 % accuracy, 1 redeploy, 2 stars. Run 2 (after fixes): 1:50, 13 kills,
+  77 % accuracy, 0 redeploys, 3 stars, one item unlocked. Commander picks: guardian_line → shield_wall →
+  heavy_escort, all labelled SCRIPTED. Return to orbit turned the Landing Zone green and its neighbours amber.
+- Phone emulation (375×812): map fits; touch HUD visible; JUMP and NOVA buttons fired events; a touch drag on the
+  left stick moved the player 13 m in 2.5 s.
+- Regression: `/`, `/sandbox`, `/conquest`, `/doomsday` all return 200 and render; their saved progress untouched.
+- Render cost (desktop, measured with synchronous `gl.render` timing, bloom excluded): ~11.4 ms per frame at
+  2240×1400, 89 draw calls, 221k triangles. Real fps on devices **not measured** (the preview pane is throttled).
+- Screenshots: `docs/reclaim-screens/` (files marked `staged` were set up with the dev hook to frame the moment).
+
+**Bugs found and fixed during the build**: waterfall loading (preload), invisible player / giant props (×100 armature
+scaling), washed-out colours (tone-mapping chain), pink buildings, white-out hit flash, camera clipping (spring arm),
+beacon too close to the wall, too many unlocks from one win, drei `Html` unmount errors (replaced by DOM labels),
+phone map framed too close, phone HUD overlap, guardian model that looked like a creature (now a robot mech),
+barrier pylons that looked walk-through, beacon beam blinding the player while capturing.
+
+**Limitations (honest)**
+- Gemini commander not connected (scripted, labelled). RAG not built (planned R5).
+- Five territories are map-only ("Not yet available"); no environments built for them.
+- Balance tuned against bots only — needs a human playtest. Audio is generated but was not listened to.
+- Real phone performance unmeasured. Kenney audio/kits not downloaded (site needs a manual click).
+- Mixamo not used (Adobe login). Rapier/postprocessing/glTF-Transform not installed (not needed — see brief).
 
 ## Doomsday Protocol · Phase D1 — Chapter I "The Final Incursion" — 18 Dec 2026
 

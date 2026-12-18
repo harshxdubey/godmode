@@ -51,7 +51,8 @@ Persistent instructions for Claude Code in this repository. Read this first in e
   `sandbox/reclaim/mission.ts` (1/60 s substeps), analytic terrain `sandbox/reclaim/terrain.ts` shared by physics and
   rendering, territories/progress rules in `sandbox/reclaim/territories.ts`, commander in `sandbox/reclaim/commander.ts`
   (`legalCommanderChoices()` → `applyCommanderChoice()`; scripted fallback labelled SCRIPTED). Rendering in
-  `components/reclaim/`. React Compiler lint: mutate three.js objects only through JSX refs (`xRef.current`) inside
+  `components/reclaim/` (cast art direction in `components/reclaim/characters.ts`: palettes, rim shader, bone-attached
+  gear; three.js strips dots from bone names, so use `ShoulderL`, not `Shoulder.L`). React Compiler lint: mutate three.js objects only through JSX refs (`xRef.current`) inside
   `useFrame`, never memo values or props. CC0 assets only, logged in `ASSET_LICENSES.md`. R1–R3 deployed on owner approval (19 Dec 2026); **each later Reclaim
   phase still needs explicit deploy approval.**
 - **Phase 4 AI provider:** Gemini (`@google/genai`, free tier). Env: `AI_PROVIDER`, `GEMINI_API_KEY`, `GEMINI_MODEL`.

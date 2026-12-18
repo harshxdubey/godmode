@@ -20,6 +20,7 @@ Only real, observed evidence goes here. Nothing in this file is simulated.
 | Milestone 2 · Conquest complete (L2 Cindra, L3 Nyxara, defence engine) | ✅ Deployed (auto-deploy rule); awaiting owner review | 17 Dec 2026 |
 | Doomsday Protocol · Phase D1 (Chapter I: The Final Incursion) | ✅ Deployed with the owner's approval; awaiting playtest review | 18 Dec 2026 |
 | Doomsday: Reclaim · R1–R3 (campaign map + Landing Zone, playable end to end) | ✅ Deployed with the owner's approval ("deploy it"); awaiting playtest review | 19 Dec 2026 |
+| Reclaim · Character visual redesign (Vanguard, Sentinels, Seeker drones, Warden) | ✅ Built locally on branch `reclaim-characters`; **not deployed** — awaiting owner review | 19 Dec 2026 |
 | 4 · Runtime AI (Gemini) — defence choice, Power Forge | ⏳ Later (old CHAOS opponent plan cancelled) | — |
 | 5 · Deploy core | ⏳ Not started (needs approval) | — |
 | 6 · User testing | ⏳ Not started | — |
@@ -27,6 +28,51 @@ Only real, observed evidence goes here. Nothing in this file is simulated.
 
 ---
 
+
+## Reclaim · Character visual redesign — 19 Dec 2026 (branch `reclaim-characters`, NOT deployed)
+
+Owner brief: replace the cartoonish cast with a stylized-realistic, premium hero-shooter look (inspired by the
+polish of games like Valorant, never copied). The owner's reference image was used only for art direction.
+
+**What changed**
+- **Player "Vanguard":** new base — Quaternius CC0 sci-fi operative with real human proportions (was the chibi
+  astronaut). Palette: navy suit, signal-teal jacket blocks, ceramic-white greaves. Added gear: glowing cyan visor
+  band, comm earpiece, asymmetric pauldron with a teal stripe, energy pack with a light strip, compact energy SMG
+  (CC0) re-gripped onto the hand. Animations: aim-ready idle (weapon up), shoot idle, run / run-shoot, **strafe
+  left/right and backpedal** chosen from movement relative to facing, a real **dodge roll**, hit react, death.
+- **Sentinel (guardian):** Quaternius CC0 SWAT body as an imperial android — gunmetal plates, red visor slit, no
+  skin, wider frame, angled pauldrons with hot edges, hex chest reactor, twin-vent reactor pack, helmet crest, rifle.
+  Punch for the smash, aim → fire for the orb shot.
+- **Seeker drone:** new, built in code — faceted gunmetal hull, four rotor pods with spinning blades, red sensor
+  eye, emitter barrel; banks into its movement, rotors spin up on the attack telegraph, tumbles and crashes on death.
+- **Warden:** same android frame at 6.2 m with a 1.3× wider stance, obsidian + violet finish, larger spiked
+  pauldrons, crown of blades, mantle plates, violet reactor core, launcher arm cannon, overhead slam animation,
+  shield aura kept.
+- **Shading:** crease-angle smooth normals (soft forms, crisp armour edges, no more faceted toy look) plus a fresnel
+  **rim light per faction** (cyan hero, orange-red Sentinels, violet Warden, red drones). Hit flashes and attack
+  telegraphs light the rim only, so armour keeps its colour under sustained fire.
+- Dev-only lineup page `/reclaim/lineup` for art review (returns 404 in production builds).
+- Small fix: a stale "The Warden has landed" toast no longer carries into a restarted mission.
+
+**Real results**
+- `npm test` 154/154, typecheck clean, lint clean, `npm run build` passed.
+- Production build (`next start`), owner's MacBook Air (Apple M4), outpost fight while firing: **60.0 fps**,
+  p95 frame 18.6 ms, 0 long frames. Dev mode in the plaza fight measured ~51 fps before gear shadow casting was
+  removed (not re-measured in dev after).
+- Screenshots: `docs/reclaim-characters/` — `00-before-*` (old cast), `01–03` real gameplay camera (outpost,
+  plaza Sentinels, Warden), `10–13` lineup close-ups (Vanguard, Sentinel, drone, Warden).
+- Licences: 5 new Quaternius models logged in `ASSET_LICENSES.md`. The hero base is listed CC-BY 3.0 on Poly
+  Pizza but CC0 on the author's own pack page (Ultimate Modular Women Pack) — both recorded; Quaternius credited.
+
+**Limitations (honest)**
+- Still low-poly Quaternius bases restyled in code — a big step up in proportions and readability, but not
+  hand-sculpted hero-shooter models with painted textures. Faces are simple at close range.
+- Sentinels and the Warden share one android body (told apart by scale, palette, crown, pauldrons and weapon).
+  The Warden's crown fins tilt with the head bone and look a little uneven from some angles.
+- No jump animation exists on the new rig: airborne uses the aim pose.
+- Weapon grip is reused from the model's built-in pistol; the rifle sits a little low on Sentinels in idle.
+- The bigger-quality path (custom sculpted heroes/enemies) needs AI-generated or commissioned models, and
+  owner approval for any account or cost.
 
 ## Doomsday: Reclaim · R1–R3 — 18–19 Dec 2026 (deployed 19 Dec on owner approval)
 

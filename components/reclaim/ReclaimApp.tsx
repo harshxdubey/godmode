@@ -112,6 +112,7 @@ export function ReclaimApp() {
     seq.current = 0;
     ended.current = false;
     setResult(null);
+    setToast(null); // no stale "Warden has landed" from the previous attempt
     setHud(hudOf(sim.current));
     setPaused(false);
     setPhase("descent");

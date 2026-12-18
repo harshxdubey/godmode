@@ -787,7 +787,7 @@ export { SPAWN };
 // turn ~25 small downloads into a slow waterfall.
 export const LZ_MODELS = ["Rock_Large", "Rock", "Base_Large", "Building_L", "Pickup_Crate", "Metal_Support", "Spaceship",
   "Geodesic_Dome", "Roof_Radar", "Solar_Panel_Structure", "House_Pod", "Rover", "Solar_Panel_Ground", "Tree_Spikes", "Tree_Lava", "Roof_Antenna",
-  "Astronaut", "Mech", "Enemy_Flying"];
+  "Hero_Operative", "Android_Trooper", "Weapon_SMG", "Weapon_AR", "Weapon_Launcher"];
 for (const n of LZ_MODELS) useGLTF.preload(MODEL(n));
 useTexture.preload(["/assets/reclaim/textures/cracked_red_ground_diff_1k.jpg", "/assets/reclaim/textures/cracked_red_ground_nor_gl_1k.jpg",
   "/assets/reclaim/textures/cracked_red_ground_rough_1k.jpg", "/assets/reclaim/textures/aerial_rocks_02_diff_1k.jpg"]);

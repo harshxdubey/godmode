@@ -11,6 +11,7 @@ import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { heightAt } from "@/sandbox/reclaim/terrain";
 import type { Enemy, MissionState } from "@/sandbox/reclaim/mission";
+import { buildDrone, dressAndroid, dressVanguard, ensureGrip, HERO_RIM, mountWeapon, prepareSource, rimOf, WEAPON_FINISH } from "./characters";
 
 export const MODEL = (name: string) => `/assets/reclaim/models/${name}.glb`;
 
@@ -58,35 +59,33 @@ export class Animator {
   }
 }
 
-/** Clones a GLB scene (skeleton-safe), scales it to a target height and sets shadows. */
-function useFittedClone(url: string, height: number, tint?: (m: THREE.MeshStandardMaterial) => void) {
+/** Clones a GLB scene (skeleton-safe), scales it to a target height, sets shadows, then lets `dress` restyle it and
+ * bone-attach gear while the clone is still in its rest pose. `bulk` widens the frame (heavy enemies). */
+function useFittedClone(url: string, height: number, dress?: (holder: THREE.Group) => void, bulk = 1) {
   const gltf = useGLTF(url);
   return useMemo(() => {
+    prepareSource(gltf.scene);
     const root = cloneSkinned(gltf.scene);
     root.updateMatrixWorld(true); // Quaternius rigs carry a ×100 armature node: measure in world space
     const box = new THREE.Box3().setFromObject(root, true);
     const size = box.getSize(new THREE.Vector3());
     const s = height / Math.max(0.001, size.y);
-    root.scale.setScalar(s);
+    root.scale.set(s * bulk, s, s * bulk);
     root.position.y = -box.min.y * s;
-    const mats: THREE.MeshStandardMaterial[] = [];
     root.traverse((o) => {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       mesh.frustumCulled = false; // skinned bounds don't follow animation
-      const src = mesh.material as THREE.MeshStandardMaterial;
-      const m = src.clone();
-      tint?.(m);
-      mesh.material = m;
-      mats.push(m);
+      mesh.material = (mesh.material as THREE.MeshStandardMaterial).clone();
     });
     const holder = new THREE.Group();
     holder.add(root);
-    return { holder, root, mats, clips: gltf.animations };
+    dress?.(holder);
+    return { holder, root, clips: gltf.animations };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gltf, height]);
+  }, [gltf, height, bulk]);
 }
 
 /** A static prop fitted to a footprint radius (or height) and sitting on the terrain. */
@@ -134,16 +133,19 @@ function collectMaterials(root: THREE.Object3D | null) {
   return out;
 }
 
-// ---------------------------------------------------------------- player
+// ---------------------------------------------------------------- player: "Vanguard"
+const HERO_MODEL = "Hero_Operative";
 export function PlayerActor({ sim, visible = true }: { sim: RefObject<MissionState>; visible?: boolean }) {
-  const { holder, root, clips } = useFittedClone(MODEL("Astronaut"), 1.8, (m) => {
-    m.envMapIntensity = 0.8;
+  const smg = useGLTF(MODEL("Weapon_SMG"));
+  const { holder, root, clips } = useFittedClone(MODEL(HERO_MODEL), 1.8, (h) => {
+    dressVanguard(h);
+    mountWeapon(h, smg.scene, 0.52, { finish: WEAPON_FINISH.hero, rim: HERO_RIM, flip: true, roll: true });
   });
   const anim = useRef<Animator | null>(null);
-  const last = useRef({ seq: 0, hitUntil: 0, t: 0, flash: 0 });
+  const last = useRef({ seq: 0, hitUntil: 0, t: 0, flash: 0, rollUntil: 0 });
   useEffect(() => {
     anim.current = new Animator(root, clips);
-    anim.current.loop("Idle_Gun");
+    anim.current.loop("Idle_Gun_Pointing");
     return () => { anim.current?.mixer.stopAllAction(); };
   }, [root, clips]);
 
@@ -161,47 +163,57 @@ export function PlayerActor({ sim, visible = true }: { sim: RefObject<MissionSta
     for (const e of s.events) {
       if (e.seq <= L.seq) continue;
       L.seq = e.seq;
-      if (e.type === "playerHit" && !e.shield && p.down <= 0) { a.once("HitReact", 1.4); L.hitUntil = L.t + 0.35; }
-      if (e.type === "playerHit") L.flash = 0.15;
+      if (e.type === "playerHit" && !e.shield && p.down <= 0) { a.once("HitRecieve", 1.5); L.hitUntil = L.t + 0.3; }
+      if (e.type === "playerHit") L.flash = 0.18;
       if (e.type === "down") a.once("Death", 1);
-      if (e.type === "jump") a.once("Jump", 1.4);
-      if (e.type === "respawn") a.loop("Idle_Gun", 1, 0.05);
+      if (e.type === "dodge") { a.once("Roll", 1.9, 0.06); L.rollUntil = L.t + 0.42; }
+      if (e.type === "respawn") a.loop("Idle_Gun_Pointing", 1, 0.05);
     }
-    // a brief cyan rim when the shield takes a hit
+    // shield impacts light the cyan rim
     L.flash = Math.max(0, L.flash - dt);
-    for (const m of mats) m.emissive.setRGB(L.flash * 2, L.flash * 4, L.flash * 5);
-    if (p.down > 0) { a.update(dt); return; }
-    if (L.t < L.hitUntil) { a.update(dt); return; }
+    const f = L.flash * 2.4; // a short cyan rim pulse, not a full-body flare
+    for (const m of mats) rimOf(m)?.uFlash.value.setRGB(f * 0.15, f * 0.7, f);
+    if (p.down > 0 || L.t < L.hitUntil || L.t < L.rollUntil) { a.update(dt); return; }
+    // movement relative to where the hero faces: forward / back / strafe clips
     const speed = Math.hypot(p.vx, p.vz);
-    if (!p.onGround) {
-      if (a.playing !== "Jump" || p.vy < 0) a.loop("Jump_Idle", 1, 0.25);
-    } else if (p.dodge > 0) a.loop("Run", 2.2, 0.08);
-    else if (speed > 1.2) a.loop(p.firing ? "Run_Gun_Shoot" : "Run_Gun", Math.max(0.7, speed / 6.5));
-    else a.loop(p.firing ? "Idle_Gun" : "Idle_Gun");
+    const fwd = p.vx * Math.sin(p.yaw) + p.vz * Math.cos(p.yaw);
+    const side = -p.vx * Math.cos(p.yaw) + p.vz * Math.sin(p.yaw);
+    if (!p.onGround) a.loop("Idle_Gun_Pointing", 1, 0.2);
+    else if (speed > 1.2) {
+      const rate = Math.max(0.75, speed / 6.5);
+      if (Math.abs(side) > Math.abs(fwd) * 1.2) a.loop(side > 0 ? "Run_Right" : "Run_Left", rate, 0.16);
+      else if (fwd < -0.5) a.loop("Run_Back", rate, 0.16);
+      else a.loop(p.firing ? "Run_Shoot" : "Run", rate, 0.16);
+    } else a.loop(p.firing ? "Idle_Gun_Shoot" : "Idle_Gun_Pointing", 1, 0.2); // battle-ready: weapon up
     a.update(dt);
   });
   return <primitive ref={holderRef} object={holder} />;
 }
 
 // ---------------------------------------------------------------- enemies
-// Guardians and the Warden share the Mech rig (a robot), at different sizes and colours; drones use the flying enemy.
-const ENEMY_MODEL = { drone: "Enemy_Flying", guardian: "Mech", warden: "Mech" } as const;
-const ENEMY_HEIGHT = { drone: 1.5, guardian: 2.8, warden: 5.8 } as const;
-const HOSTILE = { drone: "#ff2a44", guardian: "#ff5a1f", warden: "#b04dff" } as const;
+// Sentinels (guardians) and the Warden share an android frame at different scales and finishes; drones are built in code.
+const ANDROID_MODEL = "Android_Trooper";
+const ENEMY_HEIGHT = { drone: 1.5, guardian: 2.75, warden: 6.2 } as const;
+const BULK = { guardian: 1.14, warden: 1.3 } as const;
 
 export function EnemyActor({ sim, id, kind }: { sim: RefObject<MissionState>; id: number; kind: Enemy["kind"] }) {
-  const { holder, root, clips } = useFittedClone(MODEL(ENEMY_MODEL[kind]), ENEMY_HEIGHT[kind], (m) => {
-    m.emissive = new THREE.Color(HOSTILE[kind]);
-    m.emissiveIntensity = 0.12;
-    m.color.multiplyScalar(kind === "warden" ? 0.75 : kind === "guardian" ? 0.55 : 0.85);
-    m.metalness = Math.max(m.metalness, 0.35);
-    m.roughness = Math.min(m.roughness, 0.6);
-  });
+  if (kind === "drone") return <DroneActor sim={sim} id={id} />;
+  return <AndroidActor sim={sim} id={id} kind={kind} />;
+}
+
+function AndroidActor({ sim, id, kind }: { sim: RefObject<MissionState>; id: number; kind: "guardian" | "warden" }) {
+  const ar = useGLTF(MODEL("Weapon_AR"));
+  const launcher = useGLTF(MODEL("Weapon_Launcher"));
+  const { holder, root, clips } = useFittedClone(MODEL(ANDROID_MODEL), ENEMY_HEIGHT[kind], (h) => {
+    dressAndroid(h, kind);
+    ensureGrip(h);
+    mountWeapon(h, kind === "warden" ? launcher.scene : ar.scene, kind === "warden" ? 2.6 : 1.15, { finish: WEAPON_FINISH[kind], rim: kind === "warden" ? "#c27dff" : "#ff6a3d", flip: true, roll: true });
+  }, BULK[kind]);
   const anim = useRef<Animator | null>(null);
-  const st = useRef({ state: "", attack: "", sink: 0, aura: null as THREE.Mesh | null });
+  const st = useRef({ state: "", attack: "", sink: 0 });
   const aura = useMemo(() => {
     if (kind !== "warden") return null;
-    // fresnel aura: only the rim glows, so the mech stays readable inside it
+    // fresnel aura (shield wall): only the rim glows, so the Warden stays readable inside it
     const m = new THREE.Mesh(
       new THREE.SphereGeometry(1, 32, 24),
       new THREE.ShaderMaterial({
@@ -211,26 +223,26 @@ export function EnemyActor({ sim, id, kind }: { sim: RefObject<MissionState>; id
         transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
       }),
     );
-    m.scale.set(3.4, 3.8, 3.4);
+    m.scale.set(2.9, 3.9, 2.9);
     m.name = "warden-aura";
-    m.position.y = 2.8;
+    m.position.y = 3.1;
     return m;
   }, [kind]);
   useEffect(() => {
     anim.current = new Animator(root, clips);
-    anim.current.loop(kind === "drone" ? "Flying_Idle" : "Idle");
+    anim.current.loop("Idle_Gun");
     if (aura) holder.add(aura);
     return () => {
       anim.current?.mixer.stopAllAction();
       if (aura) { holder.remove(aura); aura.geometry.dispose(); (aura.material as THREE.Material).dispose(); }
     };
-  }, [root, clips, kind, aura, holder]);
+  }, [root, clips, aura, holder]);
 
   const holderRef = useRef<THREE.Group>(null);
   const matsRef = useRef<THREE.MeshStandardMaterial[]>([]);
   const auraRef = useRef<THREE.Mesh | null>(null);
   useEffect(() => {
-    matsRef.current = collectMaterials(holderRef.current).filter((m) => m.name !== "warden-aura");
+    matsRef.current = collectMaterials(holderRef.current);
     auraRef.current = (holderRef.current?.getObjectByName("warden-aura") as THREE.Mesh) ?? null;
   }, [holder, aura]);
   useFrame((_, dt) => {
@@ -240,40 +252,91 @@ export function EnemyActor({ sim, id, kind }: { sim: RefObject<MissionState>; id
     if (!e) { holder.visible = false; return; }
     const S = st.current;
     holder.visible = true;
-    // death: sink into the sand after the collapse
-    if (e.state === "dead") S.sink = Math.max(0, e.deadFor - 2) * 0.8;
-    holder.position.set(e.x, e.y - S.sink - (kind === "drone" ? ENEMY_HEIGHT.drone * 0.5 : 0), e.z);
+    if (e.state === "dead") S.sink = Math.max(0, e.deadFor - 2.2) * 0.8;
+    holder.position.set(e.x, e.y - S.sink, e.z);
     holder.rotation.y = e.yaw;
-    // hit flash and attack telegraph: a hot rim, never a white-out (bloom amplifies this)
-    const flash = e.hitFlash > 0 ? 0.55 : 0;
+    // hit flash and attack telegraph light the faction rim — readable, never a white-out under bloom
+    const flash = e.hitFlash > 0 ? 1 : 0;
     const tele = e.state === "windup" ? 0.5 + 0.5 * Math.sin(s.t * 30) : 0;
-    for (const m of mats) m.setValues({ emissiveIntensity: 0.1 + tele * 0.45 + flash });
+    const r = flash * 0.42 + tele * 0.7; // sustained fire keeps hitFlash on: keep it a rim accent
+    for (const m of mats) rimOf(m)?.uFlash.value.setRGB(r, r * (kind === "warden" ? 0.45 : 0.35), r * (kind === "warden" ? 1 : 0.25));
     if (aura) {
       const mat = aura.material as THREE.ShaderMaterial;
-      mat.uniforms.uStrength.value = (s.wardenShield > 0 ? 1.6 + 0.3 * Math.sin(s.t * 8) : 0.35 + 0.1 * Math.sin(s.t * 3)) * (e.state === "dead" ? 0 : 1);
+      mat.uniforms.uStrength.value = (s.wardenShield > 0 ? 1.6 + 0.3 * Math.sin(s.t * 8) : 0.3 + 0.1 * Math.sin(s.t * 3)) * (e.state === "dead" ? 0 : 1);
     }
     const key = e.state + e.attack;
     if (key !== S.state + S.attack) {
       S.state = e.state;
       S.attack = e.attack;
-      if (e.state === "dead") a.once("Death", 1);
+      if (e.state === "dead") a.once("Death", kind === "warden" ? 0.7 : 1);
       else if (e.state === "windup") {
-        if (kind === "drone") a.once("Punch", 1.2);
-        else if (kind === "guardian") a.once(e.attack === "smash" ? "Kick" : "Shoot_Small", e.attack === "smash" ? 1.0 : 1.2);
-        else a.once(e.attack === "slam" ? "Jump" : "Shoot_Big", e.attack === "slam" ? 0.9 : 1.1);
-      }
+        if (kind === "guardian") a.once(e.attack === "smash" ? "Punch_Right" : "Idle_Gun_Pointing", e.attack === "smash" ? 0.9 : 1);
+        else a.once(e.attack === "slam" ? "Sword_Slash" : "Idle_Gun_Pointing", e.attack === "slam" ? 0.75 : 1);
+      } else if (e.state === "recover" && (e.attack === "orb" || e.attack === "volley")) a.once("Gun_Shoot", 1.2);
     }
-    if (e.state === "move" || e.state === "spawn" || (e.state === "recover" && kind !== "warden")) {
+    if (e.state === "move" || e.state === "spawn" || (e.state === "recover" && kind !== "warden" && e.attack === "smash")) {
       const moving = Math.hypot(e.vx, e.vz) > 0.5 || e.state === "move";
-      if (kind === "drone") a.loop(moving ? "Fast_Flying" : "Flying_Idle");
-      else if (kind === "guardian") a.loop(moving ? "Walk" : "Idle", 1.1);
-      else a.loop(e.state === "spawn" ? "Jump_NoHeight" : "Walk", 0.8);
-    } else if (e.state === "recover" && kind === "warden" && S.attack === "slam") {
-      if (a.playing !== "Jump_Landing") a.once("Jump_Landing", 1);
+      if (kind === "guardian") a.loop(moving ? "Walk" : "Idle_Gun", 1.05, 0.2);
+      else a.loop(e.state === "spawn" ? "Idle_Neutral" : "Walk", 0.62, 0.3);
     }
     a.update(dt);
   });
   return <primitive ref={holderRef} object={holder} />;
 }
 
-for (const n of ["Astronaut", "Mech", "Enemy_Flying"]) useGLTF.preload(MODEL(n));
+function DroneActor({ sim, id }: { sim: RefObject<MissionState>; id: number }) {
+  const rig = useMemo(() => buildDrone(), []);
+  const rootRef = useRef<THREE.Group>(null);
+  const parts = useRef<{ tilt: THREE.Object3D | null; rotors: THREE.Object3D[]; mats: THREE.MeshStandardMaterial[]; eye: THREE.MeshStandardMaterial | null }>({ tilt: null, rotors: [], mats: [], eye: null });
+  const st = useRef({ t: 0, spin: 0, tx: 0, tz: 0, fallV: 0, fallY: 0, dead: false, roll: 0 });
+  useEffect(() => {
+    const r = rootRef.current;
+    if (!r) return;
+    parts.current = {
+      tilt: r.getObjectByName("drone-tilt") ?? null,
+      rotors: r.children[0]?.children.filter((c) => c.name === "drone-rotor") ?? [],
+      mats: collectMaterials(r),
+      eye: collectMaterials(r).find((m) => m.name === "drone-eye") ?? null,
+    };
+  }, [rig]);
+  useEffect(() => () => { rig.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); }); }, [rig]);
+  useFrame((_, dt) => {
+    const s = sim.current, r = rootRef.current, P = parts.current, S = st.current;
+    if (!s || !r || !P.tilt) return;
+    const e = s.enemies.find((x) => x.id === id);
+    if (!e) { r.visible = false; return; }
+    r.visible = true;
+    S.t += dt;
+    if (e.state === "dead") {
+      // lose lift: tumble and drop onto the sand, then sink
+      if (!S.dead) { S.dead = true; S.fallY = e.y; S.fallV = 0; }
+      const ground = heightAt(e.x, e.z) + 0.25;
+      S.fallV += 14 * dt;
+      S.fallY = Math.max(ground - Math.max(0, e.deadFor - 2.5) * 0.6, S.fallY - S.fallV * dt);
+      S.roll += dt * (S.fallY > ground ? 7 : 0);
+      r.position.set(e.x, S.fallY, e.z);
+      P.tilt.rotation.set(S.roll * 0.6, 0, S.roll);
+      for (const m of P.mats) rimOf(m)?.uFlash.value.setRGB(0, 0, 0);
+      P.eye?.setValues({ emissiveIntensity: Math.max(0, 0.9 - e.deadFor * 1.5) });
+      return;
+    }
+    S.dead = false;
+    r.position.set(e.x, e.y + Math.sin(S.t * 2.3 + id) * 0.08, e.z);
+    r.rotation.y = e.yaw;
+    // bank into the direction of travel
+    const fwd = e.vx * Math.sin(e.yaw) + e.vz * Math.cos(e.yaw);
+    const side = -e.vx * Math.cos(e.yaw) + e.vz * Math.sin(e.yaw);
+    S.tx += (fwd * 0.06 - S.tx) * Math.min(1, dt * 5);
+    S.tz += (-side * 0.08 - S.tz) * Math.min(1, dt * 5);
+    P.tilt.rotation.set(S.tx, 0, S.tz);
+    const tele = e.state === "windup";
+    S.spin += dt * (tele ? 70 : 38);
+    for (const rot of P.rotors) rot.rotation.set(0, S.spin, 0);
+    P.eye?.setValues({ emissiveIntensity: tele ? 2.4 + 1.6 * Math.sin(s.t * 40) : 0.9 });
+    const fl = e.hitFlash > 0 ? 0.6 : 0;
+    for (const m of P.mats) rimOf(m)?.uFlash.value.setRGB(fl, fl * 0.3, fl * 0.2);
+  });
+  return <primitive ref={rootRef} object={rig.root} />;
+}
+
+for (const n of [HERO_MODEL, ANDROID_MODEL, "Weapon_SMG", "Weapon_AR", "Weapon_Launcher"]) useGLTF.preload(MODEL(n));

@@ -12,13 +12,13 @@ Only CC0 (public domain) assets are used. No purchased, paid, login-gated or com
 
 | File | Use in Reclaim |
 |---|---|
-| Astronaut.glb (https://poly.pizza/m/zbtPq4dOJL) | Player — resistance warrior (18 animations) |
+| Astronaut.glb (https://poly.pizza/m/zbtPq4dOJL) | Not used since the character redesign (19 Dec) — replaced by Hero_Operative |
 | Base_Large.glb (https://poly.pizza/m/UyH95ZAeJ2) | Environment / future territories |
 | Building_L.glb (https://poly.pizza/m/dsH7KEfuPP) | Environment / future territories |
 | Bullets_Pickup.glb (https://poly.pizza/m/bTEYFxKHF9) | Environment / future territories |
 | Bush.glb (https://poly.pizza/m/ZYHKojmtPW) | Environment / future territories |
 | Connector.glb (https://poly.pizza/m/0OKxctiaBw) | Environment / future territories |
-| Enemy_Flying.glb (https://poly.pizza/m/kzpT6fNmM5) | Drones |
+| Enemy_Flying.glb (https://poly.pizza/m/kzpT6fNmM5) | Not used since the character redesign — drones are now built in code |
 | Enemy_Large.glb (https://poly.pizza/m/UgBmRVnQ9h) | Not used (reads as a creature, not a robot) |
 | Enemy_Small.glb (https://poly.pizza/m/4LjT020LQh) | Drones |
 | Geodesic_Dome.glb (https://poly.pizza/m/T7Ge6maWq4) | Environment / future territories |
@@ -29,7 +29,7 @@ Only CC0 (public domain) assets are used. No purchased, paid, login-gated or com
 | House_Pod.glb (https://poly.pizza/m/npP0RG1MR3) | Environment / future territories |
 | House_Single.glb (https://poly.pizza/m/w8v6HfZzpE) | Environment / future territories |
 | House_Single_Support.glb (https://poly.pizza/m/jSJcajOhX4) | Environment / future territories |
-| Mech.glb (https://poly.pizza/m/tLs9mFVCSU) | Guardians and the Warden mini-boss (shoot, kick, jump-slam, death) |
+| Mech.glb (https://poly.pizza/m/tLs9mFVCSU) | Not used since the character redesign — replaced by Android_Trooper |
 | Metal_Support.glb (https://poly.pizza/m/ZyUjmgnTyw) | Environment / future territories |
 | Pickup_Crate.glb (https://poly.pizza/m/1dh0EFL5gl) | Environment / future territories |
 | Pickup_Health.glb (https://poly.pizza/m/ijqVDSeIM5) | Environment / future territories |
@@ -58,6 +58,24 @@ Only CC0 (public domain) assets are used. No purchased, paid, login-gated or com
 | Tree_Spikes.glb (https://poly.pizza/m/a6Vo1seJw9) | Environment / future territories |
 | Tree_Spiral.glb (https://poly.pizza/m/poFJzEWCk8) | Environment / future territories |
 | Tree_Swirl.glb (https://poly.pizza/m/czV0Ck0h2G) | Environment / future territories |
+
+## Character redesign models — `models/` (downloaded 19 Dec 2026)
+All by **Quaternius**, downloaded from Poly Pizza's CDN (`static.poly.pizza/<id>.glb`). Each file was renamed; the
+models themselves are unchanged (palette, armour pieces, rim lighting and smoothing are applied at runtime in
+`components/reclaim/characters.ts`).
+
+| File | Source model | Licence (checked 19 Dec 2026) | Use |
+|---|---|---|---|
+| Hero_Operative.glb | "Sci Fi Character" (https://poly.pizza/m/4pUXv5V8kq) | **CC0** on the author's own page: Quaternius "Ultimate Modular Women Pack" (https://quaternius.com/packs/ultimatemodularwomen.html) shows this exact character and states CC0. Note: the Poly Pizza page lists it as CC-BY 3.0; we credit Quaternius anyway, which satisfies that licence as well. | Player — "Vanguard" |
+| Android_Trooper.glb | "SWAT" (https://poly.pizza/m/Btfn3G5Xv4) | CC0 1.0 (Poly Pizza page) | Sentinel guardians and the Warden |
+| Weapon_SMG.glb | "Scifi Smg" (https://poly.pizza/m/NHYaHnTNIM) | CC0 1.0 | Vanguard's energy SMG |
+| Weapon_AR.glb | "Scifi AR" (https://poly.pizza/m/MJmAjTeT9h) | CC0 1.0 | Sentinel rifle |
+| Weapon_Launcher.glb | "Scifi Grenade Launcher" (https://poly.pizza/m/r10Gkf9yDs) | CC0 1.0 | Warden arm cannon |
+
+**Credit line (used in docs):** Characters and weapons by Quaternius (quaternius.com).
+**Style references:** the owner's reference image (a commercial hero-shooter key art) was used only as art direction
+(proportions, colour blocking, readability). It is not stored in the repo, and no model, texture or character
+design was copied from it.
 
 ## Sky and textures — Poly Haven (CC0, https://polyhaven.com/license), downloaded 18 Dec 2026 through the public API
 | File | Author | Source |

@@ -18,7 +18,7 @@ Only real, observed evidence goes here. Nothing in this file is simulated.
 | Bangalore Strike Zone — first playable city (now the fictional Kalpa Sector) | ✅ Deployed (auto-deploy rule) | 17 Dec 2026 |
 | Milestone 1 · Critical fixes (atomic energy, blank planet, fictional city, structural stats, environmental sound) | ✅ Deployed; approved by owner | 17 Dec 2026 |
 | Milestone 2 · Conquest complete (L2 Cindra, L3 Nyxara, defence engine) | ✅ Deployed (auto-deploy rule); awaiting owner review | 17 Dec 2026 |
-| Doomsday Protocol · Phase D1 (Chapter I: The Final Incursion) | ✅ Built and checked locally — **not deployed** (owner approval required); awaiting review | 18 Dec 2026 |
+| Doomsday Protocol · Phase D1 (Chapter I: The Final Incursion) | ✅ Deployed with the owner's approval; awaiting playtest review | 18 Dec 2026 |
 | 4 · Runtime AI (Gemini) — defence choice, Power Forge | ⏳ Later (old CHAOS opponent plan cancelled) | — |
 | 5 · Deploy core | ⏳ Not started (needs approval) | — |
 | 6 · User testing | ⏳ Not started | — |
@@ -30,7 +30,14 @@ Only real, observed evidence goes here. Nothing in this file is simulated.
 
 Checkpoint before starting: Git tag `pre-doomsday`. A third mode at `/doomsday`; Free Destruction, Conquest (and its saved
 progress), all six powers, permanent damage, settings and mobile controls are untouched (checked in the browser below).
-**Not deployed** — the owner asked to approve public deploys for this expansion. No AI is used yet (D4).
+**Deployed on the owner's explicit approval** ("Deploy it", 18 Dec 2026). No AI is used yet (D4).
+
+### Deployment
+Commit be4f86c, cached Vercel CLI: `godmode-lze73ig52-harsh-43bb.vercel.app` → Ready, aliased to godmode-livid.vercel.app.
+Live check: Home lists Doomsday Protocol / Conquest / Free Destruction; `/doomsday` title → Begin → cinematic
+("Two realities. One inevitable collision.") → Skip → mission at 02:58, energy 2300; a real click on the rift with the
+pulse: energy 2255, stability 44 → 48 %, cooldown shown; dev hook absent in production; no console errors.
+`/`, `/sandbox`, `/conquest`, `/doomsday` all return 200.
 
 ### Built
 - **Home:** three modes. Doomsday Protocol is the top, cinematic tile (dark crimson → cosmic purple, metallic sheen).

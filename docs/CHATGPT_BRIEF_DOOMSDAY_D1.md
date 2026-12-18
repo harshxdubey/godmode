@@ -1,6 +1,6 @@
 # ChatGPT brief — Doomsday Protocol, Phase D1 (Chapter I) — 18 Dec 2026
 
-**Status:** D1 is built and checked locally and committed. **Not deployed** (the owner approves public deploys). Stopped for review.
+**Status:** D1 is built, tested and **deployed** with the owner's approval to https://godmode-livid.vercel.app/doomsday, and checked live. Awaiting playtest review.
 
 **What changed**
 - New third mode at `/doomsday`, shown as the cinematic top tile on Home. Free Destruction and Conquest are unchanged (re-checked).
@@ -23,4 +23,4 @@
 - Phone frame rate is not measured; I couldn't listen to the audio myself.
 - No Gemini or RAG yet; Chapters II–III are locked.
 
-**Next:** owner reviews and plays D1, then approves (or not) a public deploy. Per the brief, the mandatory Gemini AI (D4) may need to come before D2.
+**Next:** owner playtests D1 live. Per the brief, the mandatory Gemini AI (D4) may need to come before D2.

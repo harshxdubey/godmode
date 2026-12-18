@@ -71,6 +71,16 @@ beacon too close to the wall, too many unlocks from one win, drei `Html` unmount
 phone map framed too close, phone HUD overlap, guardian model that looked like a creature (now a robot mech),
 barrier pylons that looked walk-through, beacon beam blinding the player while capturing.
 
+**Follow-up fixes (18 Dec 2026, owner playtest)**
+- *Can't shoot on a laptop:* left click only fired while the mouse was captured (pointer lock). It now fires on any
+  click on the game; the hint says "Click or F to fire". Checked: a held click without capture fired 4 shots; F fired 4.
+- *Choppy / stop-start play:* measured on the owner's MacBook Air (Apple M4) with Chrome long-animation-frame
+  tracing: ~10 fps in dev and ~15 fps in a production build, main thread 100 % busy. Cause: the HUD state updates
+  ~10×/s re-rendered the whole 3D scene tree (~54 ms of React work per update). Lower graphics quality did not help
+  (not a GPU limit). Fix: the stage is wrapped in `React.memo`. After: production 60.0 fps (p95 frame 17.7 ms, 0 long
+  frames) in the outpost fight; dev 60.0 fps in combat; a full bot mission averaged 59.7 fps with one 0.26 s pause at
+  the win transition.
+
 **Limitations (honest)**
 - Gemini commander not connected (scripted, labelled). RAG not built (planned R5).
 - Five territories are map-only ("Not yet available"); no environments built for them.

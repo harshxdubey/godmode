@@ -8,7 +8,7 @@
 
 import { Environment, useTexture } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Suspense, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState, type RefObject, memo } from "react";
 import * as THREE from "three";
 import { Bloom } from "@/components/scene/effects/Bloom";
 import {
@@ -728,11 +728,12 @@ function FrameStats() {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const camera = useThree((s) => s.camera);
+  const get = useThree((s) => s.get);
   useEffect(() => {
     if (process.env.NODE_ENV === "production") return;
-    // dev-only: lets an automated check time synchronous renders (the browser pane throttles rAF)
-    (window as unknown as Record<string, unknown>).__reclaimGl = { gl, scene, camera };
-  }, [gl, scene, camera]);
+    // dev-only: lets an automated check time renders and per-frame callbacks (the browser pane throttles rAF)
+    (window as unknown as Record<string, unknown>).__reclaimGl = { gl, scene, camera, get };
+  }, [gl, scene, camera, get]);
   useFrame((_, dt) => {
     const w = window as unknown as { __reclaimFps?: { frames: number; time: number; calls: number; tris: number } };
     const f = (w.__reclaimFps ??= { frames: 0, time: 0, calls: 0, tris: 0 });
@@ -744,7 +745,9 @@ function FrameStats() {
   return null;
 }
 
-export default function LandingZoneStage(props: StageProps) {
+// memo: the app re-renders ~10×/s for the HUD; without this every HUD tick re-rendered the whole 3D scene tree
+// (measured ~50 ms of React work per frame on an M4 MacBook Air — the main cause of choppy play).
+export default memo(function LandingZoneStage(props: StageProps) {
   return (
     <Canvas
       shadows
@@ -776,7 +779,7 @@ export default function LandingZoneStage(props: StageProps) {
       {props.bloom && props.quality === "high" && <Bloom strength={0.7} radius={0.45} threshold={0.82} />}
     </Canvas>
   );
-}
+});
 
 
 export { SPAWN };

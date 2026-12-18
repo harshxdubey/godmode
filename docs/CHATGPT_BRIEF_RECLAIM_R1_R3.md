@@ -52,3 +52,11 @@
 
 **Next step:** the owner plays `/reclaim` locally and approves it or lists changes. Then R4 (Fallen City) or R5
 (live Gemini commander), plus deploy approval.
+
+## Update — playtest fixes (18 Dec 2026)
+- **Shooting on a laptop.** A mouse click now always fires, even when the game doesn't have mouse capture. F also fires.
+- **Choppy, stop-start play fixed.** Measured on the owner's M4 MacBook Air:
+  - Cause: every HUD update re-rendered the whole 3D scene.
+  - Before: about 10 fps in dev, 15 fps in production.
+  - After: 60 fps in both, including combat. A full mission averaged 59.7 fps.
+- **Checks:** 154/154 tests pass; typecheck, lint and build are clean. Still local only, not deployed.

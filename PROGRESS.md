@@ -20,7 +20,7 @@ Only real, observed evidence goes here. Nothing in this file is simulated.
 | Milestone 2 · Conquest complete (L2 Cindra, L3 Nyxara, defence engine) | ✅ Deployed (auto-deploy rule); awaiting owner review | 17 Dec 2026 |
 | Doomsday Protocol · Phase D1 (Chapter I: The Final Incursion) | ✅ Deployed with the owner's approval; awaiting playtest review | 18 Dec 2026 |
 | Doomsday: Reclaim · R1–R3 (campaign map + Landing Zone, playable end to end) | ✅ Deployed with the owner's approval ("deploy it"); awaiting playtest review | 19 Dec 2026 |
-| Reclaim · Character visual redesign (Vanguard, Sentinels, Seeker drones, Warden) | ✅ Built locally on branch `reclaim-characters`; **not deployed** — awaiting owner review | 19 Dec 2026 |
+| Reclaim · Character visual redesign (Vanguard, Sentinels, Seeker drones, Warden) | ✅ Deployed on owner approval ("Yes, deploy it") | 19 Dec 2026 |
 | 4 · Runtime AI (Gemini) — defence choice, Power Forge | ⏳ Later (old CHAOS opponent plan cancelled) | — |
 | 5 · Deploy core | ⏳ Not started (needs approval) | — |
 | 6 · User testing | ⏳ Not started | — |
@@ -29,7 +29,7 @@ Only real, observed evidence goes here. Nothing in this file is simulated.
 ---
 
 
-## Reclaim · Character visual redesign — 19 Dec 2026 (branch `reclaim-characters`, NOT deployed)
+## Reclaim · Character visual redesign — 19 Dec 2026 (deployed on owner approval)
 
 Owner brief: replace the cartoonish cast with a stylized-realistic, premium hero-shooter look (inspired by the
 polish of games like Valorant, never copied). The owner's reference image was used only for art direction.
@@ -63,6 +63,13 @@ polish of games like Valorant, never copied). The owner's reference image was us
   plaza Sentinels, Warden), `10–13` lineup close-ups (Vanguard, Sentinel, drone, Warden).
 - Licences: 5 new Quaternius models logged in `ASSET_LICENSES.md`. The hero base is listed CC-BY 3.0 on Poly
   Pizza but CC0 on the author's own pack page (Ultimate Modular Women Pack) — both recorded; Quaternius credited.
+
+**Deployed (owner said "Yes, deploy it", 19 Dec 2026):** `reclaim-characters` fast-forwarded into `main` at
+`0efbe5c` (tag `reclaim-characters-deploy`); cached Vercel CLI 69.4.0: `godmode-37kkbgjpw-harsh-43bb.vercel.app` →
+Ready, aliased to https://godmode-livid.vercel.app. Live check: `/`, `/sandbox`, `/conquest`, `/doomsday`, `/reclaim`
+all 200; all 5 new GLBs served (200); `/reclaim/lineup` 404 as intended; dev hooks not exposed; mission loaded with
+the new Vanguard visible (`docs/reclaim-characters/20-live-vanguard.jpg`); 60.0 fps, p95 frame 17.6 ms, 0 long frames
+while moving and firing; no console errors.
 
 **Limitations (honest)**
 - Still low-poly Quaternius bases restyled in code — a big step up in proportions and readability, but not

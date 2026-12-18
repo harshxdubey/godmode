@@ -1,6 +1,6 @@
 # ChatGPT brief — Reclaim character visual redesign (19 Dec 2026)
 
-**Phase/status:** the character redesign is built and committed on branch `reclaim-characters`. **Not deployed.** The live site is unchanged and waiting on owner approval.
+**Phase/status:** the character redesign is **live** at https://godmode-livid.vercel.app/reclaim. The owner approved it ("Yes, deploy it"), and it was deployed and checked live on 19 Dec 2026.
 
 **What changed**
 - **Player "Vanguard":** realistic human proportions instead of the chibi astronaut.
@@ -30,6 +30,9 @@
 - The Sentinels and the Warden share one android body.
 - There is no dedicated jump animation.
 
-**Next step:** the owner reviews the look locally.
-- If approved: deploy it.
-- If not: refine further, or choose a higher-fidelity model source (AI-generated or commissioned), which needs the owner's account and approval.
+**Live check:**
+- All pages load and all new models are served.
+- The new hero shows in the mission at 60 fps, with no console errors.
+- The dev showroom page is hidden in production (404).
+
+**Next step:** a human playtest of the new look. Then either the next Reclaim phase, or higher-fidelity models (AI-generated or commissioned), which need the owner's account and approval.

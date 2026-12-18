@@ -53,7 +53,7 @@ Persistent instructions for Claude Code in this repository. Read this first in e
   (`legalCommanderChoices()` → `applyCommanderChoice()`; scripted fallback labelled SCRIPTED). Rendering in
   `components/reclaim/` (cast art direction in `components/reclaim/characters.ts`: palettes, rim shader, bone-attached
   gear; three.js strips dots from bone names, so use `ShoulderL`, not `Shoulder.L`). React Compiler lint: mutate three.js objects only through JSX refs (`xRef.current`) inside
-  `useFrame`, never memo values or props. CC0 assets only, logged in `ASSET_LICENSES.md`. R1–R3 deployed on owner approval (19 Dec 2026); **each later Reclaim
+  `useFrame`, never memo values or props. CC0 assets only, logged in `ASSET_LICENSES.md`. R1–R3 and the character redesign deployed on owner approval (19 Dec 2026); **each later Reclaim
   phase still needs explicit deploy approval.**
 - **Phase 4 AI provider:** Gemini (`@google/genai`, free tier). Env: `AI_PROVIDER`, `GEMINI_API_KEY`, `GEMINI_MODEL`.
   Never ask for the key in chat; no paid tools/billing without the owner's permission.

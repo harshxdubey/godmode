@@ -19,7 +19,7 @@ Only real, observed evidence goes here. Nothing in this file is simulated.
 | Milestone 1 · Critical fixes (atomic energy, blank planet, fictional city, structural stats, environmental sound) | ✅ Deployed; approved by owner | 17 Dec 2026 |
 | Milestone 2 · Conquest complete (L2 Cindra, L3 Nyxara, defence engine) | ✅ Deployed (auto-deploy rule); awaiting owner review | 17 Dec 2026 |
 | Doomsday Protocol · Phase D1 (Chapter I: The Final Incursion) | ✅ Deployed with the owner's approval; awaiting playtest review | 18 Dec 2026 |
-| Doomsday: Reclaim · R1–R3 (campaign map + Landing Zone, playable end to end) | ✅ Built and committed on branch `reclaim-r1-r3`; **not deployed** — awaiting owner review | 18 Dec 2026 |
+| Doomsday: Reclaim · R1–R3 (campaign map + Landing Zone, playable end to end) | ✅ Deployed with the owner's approval ("deploy it"); awaiting playtest review | 19 Dec 2026 |
 | 4 · Runtime AI (Gemini) — defence choice, Power Forge | ⏳ Later (old CHAOS opponent plan cancelled) | — |
 | 5 · Deploy core | ⏳ Not started (needs approval) | — |
 | 6 · User testing | ⏳ Not started | — |
@@ -28,7 +28,7 @@ Only real, observed evidence goes here. Nothing in this file is simulated.
 ---
 
 
-## Doomsday: Reclaim · R1–R3 — 18 Dec 2026 (branch `reclaim-r1-r3`, NOT deployed)
+## Doomsday: Reclaim · R1–R3 — 18–19 Dec 2026 (deployed 19 Dec on owner approval)
 
 Third-person sci-fi campaign at `/reclaim`. Planet Aether Prime, six territories; only the **Landing Zone** is built
 (owner rule: no other environments until the first is playable and reviewed). Checkpoint tag `pre-reclaim` = `a3069ed`.
@@ -80,6 +80,12 @@ barrier pylons that looked walk-through, beacon beam blinding the player while c
   (not a GPU limit). Fix: the stage is wrapped in `React.memo`. After: production 60.0 fps (p95 frame 17.7 ms, 0 long
   frames) in the outpost fight; dev 60.0 fps in combat; a full bot mission averaged 59.7 fps with one 0.26 s pause at
   the win transition.
+
+**Deployed (owner said "deploy it", 19 Dec 2026):** branch fast-forwarded into `main` at `942cb21` (tag
+`reclaim-r1-r3-deploy`); cached Vercel CLI 69.4.0: `godmode-d54x9fpn4-harsh-43bb.vercel.app` → Ready, aliased to
+https://godmode-livid.vercel.app. Live check: `/`, `/sandbox`, `/conquest`, `/doomsday`, `/reclaim` all 200; GLB and HDRI
+assets served; home tile → map → Landing Zone → descent → mission loaded; 60.0 fps with 0 long frames while moving and
+firing in the outpost fight; dev hooks not exposed; no console errors.
 
 **Limitations (honest)**
 - Gemini commander not connected (scripted, labelled). RAG not built (planned R5).

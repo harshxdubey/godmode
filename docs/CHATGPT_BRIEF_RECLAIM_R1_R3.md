@@ -60,3 +60,13 @@
   - Before: about 10 fps in dev, 15 fps in production.
   - After: 60 fps in both, including combat. A full mission averaged 59.7 fps.
 - **Checks:** 154/154 tests pass; typecheck, lint and build are clean. Still local only, not deployed.
+
+## Update — deployed (19 Dec 2026)
+- On the owner's approval, Reclaim R1–R3 is merged into `main` (`942cb21`) and **live** at
+  https://godmode-livid.vercel.app/reclaim.
+- **Live check:**
+  - All 5 routes return 200.
+  - The full path works: home tile → map → descent → mission.
+  - 60 fps in combat, with no console errors.
+  - Dev/test hooks are off.
+- **Next:** the owner playtests live. Later phases still need approval: R4 (other territories), R5 (Gemini commander).

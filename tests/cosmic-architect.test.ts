@@ -92,6 +92,19 @@ describe("model output is validated and repaired, never trusted", () => {
     expect(lv.arenas[0].floorY).toBeGreaterThanOrEqual(13 * 16);
     expect(validateLevel(lv, { requireMandatory: false }).ok).toBe(true);
   });
+  test("rising-lava climbs are reachable for every height/length/starting ground (live AI regression)", () => {
+    const S = (t: string) => ({ type: t }) as never;
+    const bad: string[] = [];
+    for (const pre of [[], [S("steps_up")], [S("steps_up"), S("steps_up")], [S("steps_down")], [S("enemy_patrol")]])
+      for (const height of [2, 3, 4])
+        for (const length of [10, 15, 20]) {
+          const r = parseBlueprint({ version: 1, name: "x", world: "inferno", seed: 9, difficulty: 6, segments: [S("checkpoint"), ...pre, { type: "rising_lava", height, length }, S("flat"), S("flame_jets"), S("checkpoint")] });
+          if (!r.ok) continue;
+          const v = validateLevel(buildLevel(r.blueprint), { requireMandatory: false });
+          if (!v.ok) bad.push(`pre=${pre.length} h=${height} len=${length}: ${v.errors[0]}`);
+        }
+    expect(bad).toEqual([]);
+  }, 120_000);
   test("a few unreachable crystals are removed deterministically; many are not (validation then fails honestly)", () => {
     const r = offlineBlueprint("lost");
     const make = () => buildLevel(r.blueprint!);

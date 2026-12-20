@@ -566,12 +566,13 @@ function seg(b: Builder, s: Segment, index: number) {
       const h = Math.max(2, Math.min(4, Math.abs(s.height ?? 3)));
       const a = b.flat(2);
       const base = b.gy;
-      const w = Math.max(10, Math.min(20, len));
-      const p0 = b.w;
-      for (let i = 0; i < w; i++) b.col(base + 1);
       // ledge staircase going up h*2 rows (each ledge one-way, 3 wide)
       const rise = h * 2;
       const steps = Math.max(2, Math.floor(rise / 2));
+      // keep ledges at most 5 tiles apart (≤2-tile gaps while climbing 2 rows): wider climbs were unreachable
+      const w = Math.max(10, Math.min(20, len, 5 + (steps - 1) * 5));
+      const p0 = b.w;
+      for (let i = 0; i < w; i++) b.col(base + 1);
       for (let i = 0; i < steps; i++) {
         const ty = base - 2 * (i + 1) + 1;
         // spread ledges evenly so the last one ends right next to the high exit ground

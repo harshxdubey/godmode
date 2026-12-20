@@ -21,7 +21,7 @@ Only real, observed evidence goes here. Nothing in this file is simulated.
 | Doomsday Protocol · Phase D1 (Chapter I: The Final Incursion) | ✅ Deployed with the owner's approval; awaiting playtest review | 18 Dec 2026 |
 | Doomsday: Reclaim · R1–R3 (campaign map + Landing Zone, playable end to end) | ✅ Deployed with the owner's approval ("deploy it"); awaiting playtest review | 19 Dec 2026 |
 | Reclaim · Character visual redesign (Vanguard, Sentinels, Seeker drones, Warden) | ✅ Deployed on owner approval ("Yes, deploy it") | 19 Dec 2026 |
-| Cosmic Run · 16-bit platformer with Gemini-designed levels (`/cosmic-run`) | ✅ Built and tested locally on branch `cosmic-run`; **not deployed** (needs owner approval) | 20 Dec 2026 |
+| Cosmic Run · 16-bit platformer with Gemini-designed levels (`/cosmic-run`) | ✅ Deployed on owner approval; code public at https://github.com/harshxdubey/godmode | 20 Dec 2026 |
 | 4 · Runtime AI (Gemini) — defence choice, Power Forge | ⏳ Later (old CHAOS opponent plan cancelled) | — |
 | 5 · Deploy core | ⏳ Not started (needs approval) | — |
 | 6 · User testing | ⏳ Not started | — |
@@ -30,7 +30,21 @@ Only real, observed evidence goes here. Nothing in this file is simulated.
 ---
 
 
-## Cosmic Run · AI-designed 16-bit platformer — 20 Dec 2026 (local only, not deployed)
+## Cosmic Run · AI-designed 16-bit platformer — 20 Dec 2026 (deployed on owner approval)
+
+**Deploy record (20 Dec 2026):**
+- `cosmic-run` was merged into `main` (fast-forward), and the README was updated.
+- Pushed to the public repo https://github.com/harshxdubey/godmode. Before pushing, the full history was scanned:
+  no API key, no `.env` file, no spec PDF.
+- Vercel production deployment `godmode-cexmkrq4s-harsh-43bb.vercel.app`, served at https://godmode-livid.vercel.app.
+- **Live check:**
+  - `/`, `/cosmic-run`, `/sandbox`, `/conquest`, `/doomsday` and `/reclaim` all return 200.
+  - The dev lab pages return 404.
+  - The home page links to Cosmic Run.
+  - `/cosmic-run` renders with no console errors, and the dev hook is absent.
+- **Live AI status:** the Vercel project has **no `GEMINI_API_KEY`** yet, so the live architect answers "Offline
+  Adventure — Gemini is not configured on this server". The fallback works and is labelled truthfully. Live AI
+  levels need the key added in Vercel.
 
 **What it is:** a new standalone mode at `/cosmic-run`. Astro the astronaut collects energy crystals across three
 worlds with his robot companion NOVA. The flow is: Title → How to Play (9 pages) → Space Academy tutorial

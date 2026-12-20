@@ -1,7 +1,7 @@
 # ChatGPT brief — Cosmic Run (20 Dec 2026)
 
-**Phase/status:** Cosmic Run, the new mode at `/cosmic-run`, is built and playable. It is local only, on Git branch
-`cosmic-run`, and **not deployed**: it needs Harsh's approval.
+**Phase/status:** Cosmic Run, the new mode at `/cosmic-run`, is built, playable and deployed (20 Dec 2026). The code
+is on GitHub.
 
 **What changed**
 - **Game:** a new 16-bit platformer built with Phaser 4. It has an original hero (Astro), a robot companion (NOVA),
@@ -33,7 +33,12 @@
   phases, the victory flight, the Forge and mobile buttons all worked, at 60 fps. Seven bugs found this way were
   fixed, including a crash on any level with an updraft and the boss being off-screen.
 
-**Live vs local:** everything is local, at http://localhost:3000/cosmic-run. The live site is unchanged.
+**Live vs local:**
+- **Deployed** on Harsh's approval (20 Dec 2026): https://godmode-livid.vercel.app/cosmic-run.
+- Code is public at https://github.com/harshxdubey/godmode. The history was scanned first: no keys, no PDF.
+- All modes return 200 live. The live game loads with no errors.
+- On the live site, levels are currently "Offline Adventure" because the Gemini key is not yet set in Vercel's
+  environment variables. Locally, AI levels work.
 
 **Limitations**
 - No human has played a whole level start to finish yet. To reach the bosses and the ending I used a dev-only
@@ -42,4 +47,4 @@
 - Mobile was tested in emulation only.
 - When the free Gemini tier is busy, the game falls back to the offline levels.
 
-**Next step:** Harsh plays it, gives feedback, and decides whether to deploy.
+**Next step:** add `GEMINI_API_KEY` in Vercel so the live levels are AI-designed. Then Harsh plays it and gives feedback.

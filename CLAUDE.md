@@ -55,16 +55,28 @@ Persistent instructions for Claude Code in this repository. Read this first in e
   gear; three.js strips dots from bone names, so use `ShoulderL`, not `Shoulder.L`). React Compiler lint: mutate three.js objects only through JSX refs (`xRef.current`) inside
   `useFrame`, never memo values or props. CC0 assets only, logged in `ASSET_LICENSES.md`. R1–R3 and the character redesign deployed on owner approval (19 Dec 2026); **each later Reclaim
   phase still needs explicit deploy approval.**
+- **Cosmic Run (`/cosmic-run`, Phaser 4 2D platformer):** pure deterministic sim in `sandbox/cosmic/` (60 Hz):
+  `physics.ts` (shared by game AND validator), `blueprint.ts` (26 segment types, zod schema), `build.ts` (blueprint →
+  LevelData), `validate.ts` (simulated-jump reachability), `game.ts` (rules, bosses, tutorial), `architect.ts`
+  (adaptive knobs, prompt, repair loop, offline fallback), `rag/` (local BM25 knowledge). Gemini only via
+  `lib/ai/gemini.ts` (server-only) and `app/api/cosmic-run/{architect,forge}`; the model returns a blueprint id-list,
+  never code/URLs/assets; AI requests happen only between levels. Rendering in `components/cosmic/` (CosmicScene draws
+  the sim; React overlays in `CosmicRunApp.tsx`); art is code-painted (`art/chars`, `art/env`). Progress in
+  `lib/cosmicProgress.ts`. Labels "AI Designed" / "Offline Adventure" must stay truthful. **Not deployed — needs
+  owner approval** (the Cosmic Run brief overrides auto-deploy).
 - **Phase 4 AI provider:** Gemini (`@google/genai`, free tier). Env: `AI_PROVIDER`, `GEMINI_API_KEY`, `GEMINI_MODEL`.
   Never ask for the key in chat; no paid tools/billing without the owner's permission.
 
 ## Layout
 ```
-app/                 routes: / (home), /sandbox, /conquest, /doomsday, /reclaim (Doomsday: Reclaim)
+app/                 routes: / (home), /sandbox, /conquest, /doomsday, /reclaim (Doomsday: Reclaim), /cosmic-run
 components/home/     home screen
 components/doomsday/ Doomsday Protocol app, 3D stage (two worlds), rift visuals
 sandbox/doomsday/    Doomsday mission rules, chapters, balance harness
 components/reclaim/  Reclaim map, Landing Zone scene, actors, FX, app/HUD
+components/cosmic/   Cosmic Run Phaser scene, UI overlays, pixel art
+sandbox/cosmic/      Cosmic Run physics, builder, validator, game rules, AI architect, RAG
+lib/ai/              server-only Gemini client
 sandbox/reclaim/     Reclaim mission sim, terrain, territories, commander
 public/assets/reclaim/ CC0 models/HDRI/textures (see ASSET_LICENSES.md)
 .claude/skills/      Anthropic + project game-* skills

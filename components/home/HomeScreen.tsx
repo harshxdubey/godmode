@@ -66,6 +66,17 @@ export function HomeScreen() {
           </span>
           <Icon name="chevron" size={18} className="text-white/70" />
         </Link>
+        <Link
+          href="/cosmic-run"
+          className="gm-focus gm-rise relative flex min-h-[60px] items-center justify-between overflow-hidden rounded-[22px] px-6 text-white transition active:scale-[0.98]"
+          style={{ animationDelay: "180ms", background: "linear-gradient(100deg, #2b1d5c 0%, #5a2f8a 55%, #c2552a 100%)" }}
+        >
+          <span className="flex flex-col items-start gap-1">
+            <span className="text-[9px] tracking-[0.34em] text-[#ffd66b]/85">NEW · PLATFORMER · AI LEVELS</span>
+            <span className="text-[14px] font-light tracking-[0.22em]">COSMIC RUN</span>
+          </span>
+          <Icon name="chevron" size={18} className="text-white/70" />
+        </Link>
         <Link href="/conquest" className="gm-primary gm-focus gm-rise justify-between" style={{ animationDelay: "200ms" }}>
           <span>Conquest</span>
           <span className="flex items-center gap-3">

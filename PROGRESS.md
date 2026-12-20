@@ -21,6 +21,7 @@ Only real, observed evidence goes here. Nothing in this file is simulated.
 | Doomsday Protocol · Phase D1 (Chapter I: The Final Incursion) | ✅ Deployed with the owner's approval; awaiting playtest review | 18 Dec 2026 |
 | Doomsday: Reclaim · R1–R3 (campaign map + Landing Zone, playable end to end) | ✅ Deployed with the owner's approval ("deploy it"); awaiting playtest review | 19 Dec 2026 |
 | Reclaim · Character visual redesign (Vanguard, Sentinels, Seeker drones, Warden) | ✅ Deployed on owner approval ("Yes, deploy it") | 19 Dec 2026 |
+| Cosmic Run · 16-bit platformer with Gemini-designed levels (`/cosmic-run`) | ✅ Built and tested locally on branch `cosmic-run`; **not deployed** (needs owner approval) | 20 Dec 2026 |
 | 4 · Runtime AI (Gemini) — defence choice, Power Forge | ⏳ Later (old CHAOS opponent plan cancelled) | — |
 | 5 · Deploy core | ⏳ Not started (needs approval) | — |
 | 6 · User testing | ⏳ Not started | — |
@@ -28,6 +29,93 @@ Only real, observed evidence goes here. Nothing in this file is simulated.
 
 ---
 
+
+## Cosmic Run · AI-designed 16-bit platformer — 20 Dec 2026 (local only, not deployed)
+
+**What it is:** a new standalone mode at `/cosmic-run`. Astro the astronaut collects energy crystals across three
+worlds with his robot companion NOVA. The flow is: Title → How to Play (9 pages) → Space Academy tutorial
+(8 steps) → Lost Planet → Frozen Moon (Frost Warden mini-boss) → Inferno Galaxy (Void Titan, 3 phases) → victory
+flight → Play again. There is also an AI World Forge and a Settings screen. The art and music are original, and a
+few assets are CC0/OFL (see `ASSET_LICENSES.md`).
+
+**How the AI works (real, server-side Gemini `gemini-3.5-flash-lite`):**
+- **Before** each level (never during play), `/api/cosmic-run/architect` sends the model the world rules, the 10
+  most relevant entries from a local RAG knowledge base (68 entries, BM25 search, no paid embeddings) and adaptive
+  difficulty knobs computed from the player's last attempts.
+- Gemini returns a JSON blueprint built from 26 pre-tested segment types, and its output is checked by a JSON
+  schema plus zod.
+- A deterministic builder turns the blueprint into a level. A validator then **simulates jumps with the real game
+  physics** to prove that the exit, the checkpoints, the boss arenas and every required crystal can be reached.
+- If that fails, there are up to 8 bounded repair passes and one regeneration that is told why it failed. After
+  that, a handcrafted level is used, labelled "Offline Adventure".
+- The UI shows "AI Designed" or "Offline Adventure" honestly, and an evidence panel shows the model, timing,
+  retrieved RAG ids, validation checks, repairs, the raw response and the full prompt.
+
+**Real AI results (observed on 20 Dec 2026, local dev server):**
+
+| Request | Result | Model time | Validation |
+|---|---|---|---|
+| Architect, Lost Planet, seed 4242, no history | AI Designed "The Lost Planet Awakening", passed first time, 0 repairs | 2,024 ms | 147/147 spots, 31/31 crystals, 5,603 simulated jumps |
+| Architect, Frozen Moon, history: 5 deaths, 4 pit falls, 5 enemy hits | AI Designed "Frozen Moon Caverns". Knobs: difficulty 5→3, gaps ≤3, ≤2 enemies per section, extra rest area, more hints, extra secret | 1,925 ms | 242/242 spots, 41/41 crystals (3 length repairs) |
+| Architect, Inferno, history: flawless run | AI Designed "Inferno Galaxy Core", difficulty 9, Titan phases slam+orbs / sweep+shockwave+meteors / slam+summon+shockwave | 2,031 ms | 286/286 spots, 47/47 crystals (4 repairs) |
+| Forge "Create a purple planet with low gravity" | "Purple Nebula Jump" (low gravity, 8-tile gap) | 1,708 ms | passed |
+| Forge "Make a difficult volcanic world with moving platforms" | "Magma Core Ascent" with a Titan boss | 1,590 ms | passed |
+| Forge "Create a relaxing level filled with crystals" | "Crystal Meadow" (0 enemies, 41 crystals) | 1,537 ms | passed |
+| In-game Forge "Create an ice planet with meteor showers" | "Frosty Meteor Descent" (frozen world + meteor field), played | ≈4.5 s round trip | passed |
+
+The full JSON for the first three is in `docs/cosmic-run/ai-examples/`.
+- Fixed during this phase: Gemini first rejected our schema ("too many states", HTTP 400). The fix was to remove
+  the numeric min/max bounds from the schema; zod still enforces them.
+- The `-latest` model aliases return 404 for this key. The fallback models are now `gemini-3.1-flash-lite` and
+  `gemini-3.5-flash`.
+
+**Tests (real):**
+- `npm test`: **210/210 passed, 12 files**. Cosmic Run alone has 56: physics/game rules 27, RAG 11, AI pipeline 18.
+  The AI pipeline tests cover adaptive knobs, rejection of garbage output, repair of impossible gaps, stripping of
+  code/URLs, multi-seed validation, and both API routes with Gemini mocked (including the offline fallback and
+  "Forge never fakes a level").
+- `npm run typecheck` and `npm run lint` are clean. `npm run build` passes.
+- The Gemini key was checked to be absent from `.next/static`.
+
+**Browser play-test (in-app browser, 20 Dec 2026):**
+- The tutorial was completed end to end with scripted key presses (walk, jump, crystals, stomp, platform, shield
+  with E, checkpoint respawn, portal). The exact message appeared: "Training complete, Harsh! You're ready. Let's
+  explore the galaxy!"
+- Level 1 lost lives correctly. NOVA's hint appeared after 2 deaths in the same spot. Game Over → Retry worked
+  (3 fresh lives, same layout).
+- Progress was saved: tutorial done, levels unlocked, best scores.
+- Level complete, the Titan's 3 phases, the portal unlocking, the victory flight, the Forge, pause/quit, mobile
+  touch buttons and the "turn your phone sideways" hint all worked.
+- 60 fps at 1280×720 (Phaser `actualFps`).
+- Existing routes `/sandbox`, `/conquest`, `/doomsday` and `/reclaim` still return HTTP 200.
+
+**Bugs found by play-testing and fixed:**
+1. The tutorial got stuck if you sprinted past a marker.
+2. A crash when building any level with an updraft (fractional animation frame). This would have broken Inferno.
+3. Boss arenas could sit at the top of the map, so the Titan was off-screen. Arenas are now stepped down to give headroom.
+4. The view was too narrow (242 px) on tall windows, so the arena was cut off. There is a new zoom rule, and the
+   camera now locks onto the arena.
+5. Portrait windows showed a view taller than the level, leaving a background seam.
+6. The camera showed too much dirt below the floor.
+7. Background images were queued twice on the first scene restart.
+
+**Screenshots (real, from the in-app browser):** `docs/cosmic-run/screenshots/01-title.jpg` … `16-mobile-touch.jpg`.
+These cover the title, manual, tutorial, training complete, AI intro, evidence panel, the 3 levels, the Frost
+Warden, the Void Titan, victory, Game Over, the Forge, a Forge level and mobile.
+
+**Honest limitations:**
+- No human has played a full level start to finish yet. My simple test bot fell into pits and slid off ice.
+- To reach the bosses, the portal and the victory screen quickly I used a dev-only teleport, test invulnerability
+  and a save-file unlock (the dev hook `window.__cosmic` is not in production builds).
+- The boss rules themselves are covered by unit tests.
+- The audio was checked by signal analysis only; nobody has listened to it yet.
+- Mobile was tested in emulation only.
+- At some window sizes the 24-tile arena is a little wider than the view (about 1 tile off each edge).
+- Progress is saved per browser only (no accounts).
+- The free Gemini tier has rate limits (we limit to 8 requests/min per player and 40/min overall). When it is
+  busy, the game uses the offline levels.
+
+---
 
 ## Reclaim · Character visual redesign — 19 Dec 2026 (deployed on owner approval)
 

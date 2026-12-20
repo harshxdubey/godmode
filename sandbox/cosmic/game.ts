@@ -1123,7 +1123,8 @@ function updateTutorial(s: GameState, t: TutorialState, p: Player) {
     case 1:
     case 4: {
       const m = marker(t.stage);
-      if (m && p.onGround && Math.abs(p.x - m.x) < 14 && Math.abs(p.y - m.y) < 4) advance();
+      // reaching OR running past the marker counts (a sprinting player overshoots it and stops at the force-field)
+      if (m && p.onGround && p.x > m.x - 14 && Math.abs(p.y - m.y) < 20) advance();
       break;
     }
     case 2:

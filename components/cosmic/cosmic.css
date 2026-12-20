@@ -1,0 +1,183 @@
+/* Cosmic Run — retro pixel UI. Pixelify Sans (SIL OFL 1.1) is self-hosted from /assets/cosmic-run/fonts/. */
+@font-face {
+  font-family: "Pixelify Sans";
+  src: url("/assets/cosmic-run/fonts/PixelifySans.ttf") format("truetype");
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+.cr-root {
+  font-family: "Pixelify Sans", ui-monospace, monospace;
+  color: #fff7e8;
+  -webkit-font-smoothing: none;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+.cr-panel {
+  background: #1b1636;
+  border: 3px solid #0b0918;
+  box-shadow:
+    inset 0 0 0 3px #3d3478,
+    inset 0 0 0 6px #241d4d,
+    0 6px 0 0 rgb(0 0 0 / 0.45);
+  border-radius: 2px;
+  image-rendering: pixelated;
+}
+
+.cr-btn {
+  font-family: inherit;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #fff7e8;
+  background: #ff8a3d;
+  border: 3px solid #0b0918;
+  box-shadow: inset 0 -4px 0 0 #c3501c, inset 0 3px 0 0 #ffc080, 0 4px 0 0 #0b0918;
+  padding: 10px 18px 12px;
+  text-shadow: 2px 2px 0 #7a2a08;
+  cursor: pointer;
+  transition: transform 60ms steps(1);
+  min-height: 48px;
+}
+.cr-btn:hover {
+  filter: brightness(1.08);
+}
+.cr-btn:active {
+  transform: translateY(3px);
+  box-shadow: inset 0 -2px 0 0 #c3501c, inset 0 2px 0 0 #ffc080, 0 1px 0 0 #0b0918;
+}
+.cr-btn:focus-visible {
+  outline: 3px solid #7fe8ff;
+  outline-offset: 3px;
+}
+.cr-btn[disabled] {
+  filter: grayscale(0.85) brightness(0.7);
+  cursor: not-allowed;
+}
+.cr-btn.alt {
+  background: #4b7bff;
+  box-shadow: inset 0 -4px 0 0 #2a48b8, inset 0 3px 0 0 #9ab8ff, 0 4px 0 0 #0b0918;
+  text-shadow: 2px 2px 0 #18286e;
+}
+.cr-btn.ghost {
+  background: #2c2558;
+  box-shadow: inset 0 -4px 0 0 #1a1540, inset 0 3px 0 0 #4a4090, 0 4px 0 0 #0b0918;
+  text-shadow: 2px 2px 0 #0b0918;
+}
+.cr-btn.green {
+  background: #3fc26b;
+  box-shadow: inset 0 -4px 0 0 #208a44, inset 0 3px 0 0 #9cf0b4, 0 4px 0 0 #0b0918;
+  text-shadow: 2px 2px 0 #0f4a24;
+}
+
+.cr-title {
+  font-weight: 700;
+  color: #ffd66b;
+  text-shadow:
+    3px 0 0 #0b0918, -3px 0 0 #0b0918, 0 3px 0 #0b0918, 0 -3px 0 #0b0918,
+    3px 3px 0 #0b0918, -3px 3px 0 #0b0918, 3px -3px 0 #0b0918, -3px -3px 0 #0b0918,
+    0 8px 0 #c3501c, 3px 8px 0 #0b0918, -3px 8px 0 #0b0918, 0 11px 0 #0b0918;
+  letter-spacing: 0.04em;
+}
+
+.cr-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px 4px;
+  border: 2px solid #0b0918;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  font-weight: 700;
+}
+.cr-chip.ai {
+  background: #7b4dff;
+  box-shadow: inset 0 -2px 0 #4a28b0;
+}
+.cr-chip.offline {
+  background: #5a6378;
+  box-shadow: inset 0 -2px 0 #353b4a;
+}
+
+.cr-input {
+  font-family: inherit;
+  font-size: 18px;
+  background: #0d0b1e;
+  color: #fff7e8;
+  border: 3px solid #0b0918;
+  box-shadow: inset 0 0 0 2px #3d3478;
+  padding: 8px 10px;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.cr-input:focus {
+  box-shadow: inset 0 0 0 2px #7fe8ff;
+}
+
+.cr-bubble {
+  background: #fff7e8;
+  color: #1a1426;
+  border: 3px solid #0b0918;
+  box-shadow: 0 4px 0 #0b0918;
+  padding: 8px 12px 10px;
+  position: relative;
+}
+
+.cr-touch {
+  width: 64px;
+  height: 64px;
+  border: 3px solid rgb(255 255 255 / 0.55);
+  background: rgb(13 11 30 / 0.45);
+  color: #fff7e8;
+  font-family: inherit;
+  font-size: 22px;
+  font-weight: 700;
+  border-radius: 50%;
+  touch-action: none;
+}
+.cr-touch.on {
+  background: rgb(255 138 61 / 0.7);
+}
+
+.cr-key {
+  display: inline-block;
+  min-width: 26px;
+  padding: 1px 6px 3px;
+  background: #fff7e8;
+  color: #1a1426;
+  border: 2px solid #0b0918;
+  box-shadow: 0 3px 0 #0b0918;
+  font-weight: 700;
+  text-align: center;
+}
+
+.cr-blink {
+  animation: cr-blink 1s steps(2) infinite;
+}
+@keyframes cr-blink {
+  50% {
+    opacity: 0.2;
+  }
+}
+.cr-float {
+  animation: cr-float 2.4s steps(6) infinite;
+}
+@keyframes cr-float {
+  50% {
+    transform: translateY(-6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cr-blink,
+  .cr-float {
+    animation: none;
+  }
+}
+.cr-scroll::-webkit-scrollbar {
+  width: 8px;
+}
+.cr-scroll::-webkit-scrollbar-thumb {
+  background: #3d3478;
+}

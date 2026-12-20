@@ -616,6 +616,12 @@ function seg(b: Builder, s: Segment, index: number) {
     }
     case "miniboss":
     case "boss": {
+      // bosses need headroom (the Titan hovers ~5 tiles up): step the floor down to row >= 13 first.
+      // Stepping DOWN is always reachable, so this never breaks the route.
+      while (b.gy < 13) {
+        b.setGy(b.gy + 2);
+        b.flat(2);
+      }
       b.flat(2);
       const w = s.type === "boss" ? 30 : 24;
       const a = b.flat(w);

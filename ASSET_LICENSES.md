@@ -97,3 +97,32 @@ design was copied from it.
 - **AmbientCG, Freesound and Pixabay:** not needed. Freesound needs a login, and its licences vary per sound.
 - **Screenshots of commercial games (Halo, Returnal, Destiny 2, Titanfall 2, XCOM 2, Dead Space):** copyrighted.
   Only written notes are kept (`references/reclaim/REFERENCES.md`); no images or assets were taken from them.
+
+---
+
+# Cosmic Run (`/cosmic-run`) — 20 Dec 2026
+
+All characters (Astro, NOVA, 8 enemies, Frost Warden, Void Titan), items, props, decor and the in-game music are
+**original work made for this project** (pixel art painted in code in `components/cosmic/art/`, chiptune composed in
+`lib/cosmicAudio.ts`). Nothing was copied from Nintendo or any other commercial game: no sprites, music, sound
+effects, level layouts or character designs. "Super Mario World" was used only as a written genre reference
+(16-bit side-scrolling platformer feel).
+
+Downloads were taken only from the authors' own public uploads with direct links. No login, purchase, donation
+pop-up or download restriction was bypassed. itch.io and kenney.nl pages need a manual "Download" button, so those
+were **not** scripted; the same packs from the authors' own OpenGameArt uploads were used instead.
+
+## Pixel art — ansimuz (CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/)
+| Folder | Pack | Source | What we use |
+|---|---|---|---|
+| `public/assets/cosmic-run/sunnyland/` | Sunny Land (ansimuz) | https://opengameart.org/content/sunny-land-2d-pixel-art-pack | `tileset.png` ground 9-slice (recoloured per world + ice), `shrooms.png`, `rock.png` (recoloured Lost Planet decor). Other files in the folder are unused. |
+| `public/assets/cosmic-run/sunnyland-woods/` | Sunnyland Woods (ansimuz) | https://opengameart.org/content/sunnyland-woods | `bg-clouds/mountains/trees.png`, recoloured parallax layers. `tileset.png` unused. |
+| `public/assets/cosmic-run/space/` | Space Background 3 (ansimuz) | https://opengameart.org/content/space-background-3 | `parallax-space-stars.png`, `parallax-space-far-planets.png` (Space Academy sky). Others unused. Licence file kept alongside. |
+
+## Font — Pixelify Sans (SIL Open Font License 1.1)
+`public/assets/cosmic-run/fonts/PixelifySans.ttf`, from https://github.com/google/fonts/tree/main/ofl/pixelifysans.
+The licence text is in `OFL.txt` next to it. It is self-hosted; there are no requests to Google Fonts.
+
+## Sound — Kenney (CC0 1.0), via Kenney's own OpenGameArt uploads
+Five short UI and portal samples (40,467 bytes in total). The full table is in `public/assets/cosmic-run/audio/SOURCES.md`.
+Everything else (all music and the other ~23 effects) is synthesised at runtime and is original.

@@ -42,9 +42,19 @@ Only real, observed evidence goes here. Nothing in this file is simulated.
   - The dev lab pages return 404.
   - The home page links to Cosmic Run.
   - `/cosmic-run` renders with no console errors, and the dev hook is absent.
-- **Live AI status:** the Vercel project has **no `GEMINI_API_KEY`** yet, so the live architect answers "Offline
-  Adventure — Gemini is not configured on this server". The fallback works and is labelled truthfully. Live AI
-  levels need the key added in Vercel.
+- **Live AI (21 Dec 2026, owner said "Yes, add the key"):**
+  - `AI_PROVIDER`, `GEMINI_MODEL` and `GEMINI_API_KEY` were added to Vercel production. The key was marked
+    sensitive and copied from `.env.local` without being printed.
+  - First live run: Lost and Inferno were AI Designed, but Frozen fell back to offline 3 times out of 4, and
+    Inferno about half the time. Both causes were found and fixed:
+    1. 1–2 crystals per level that the jump simulation proved unreachable. They are now removed by a
+       deterministic, bounded repair that is logged in the evidence.
+    2. Height-3 rising-lava climbs that had stretched to 5-tile ledge gaps. The climb width is now capped.
+       A regression test covers every height, length and starting ground.
+  - Final live check on deployment `godmode-k6f25vq5w`: **8/8 architect requests AI Designed** (2 Lost, 3 Frozen,
+    3 Inferno, all validated, model time about 2–4 s). The Forge also works live.
+  - All modes return 200, and the key appears in no API response.
+- `npm test`: 212/212 passed.
 
 **What it is:** a new standalone mode at `/cosmic-run`. Astro the astronaut collects energy crystals across three
 worlds with his robot companion NOVA. The flow is: Title → How to Play (9 pages) → Space Academy tutorial

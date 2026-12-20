@@ -37,8 +37,10 @@ is on GitHub.
 - **Deployed** on Harsh's approval (20 Dec 2026): https://godmode-livid.vercel.app/cosmic-run.
 - Code is public at https://github.com/harshxdubey/godmode. The history was scanned first: no keys, no PDF.
 - All modes return 200 live. The live game loads with no errors.
-- On the live site, levels are currently "Offline Adventure" because the Gemini key is not yet set in Vercel's
-  environment variables. Locally, AI levels work.
+- The Gemini key is now in Vercel (21 Dec 2026, on Harsh's approval). Live check: **8/8 levels AI Designed**
+  across all 3 worlds, and the Forge works.
+- Two live-only problems were found and fixed first: a few unreachable crystals, and over-wide lava climbs.
+  Tests now pass 212/212.
 
 **Limitations**
 - No human has played a whole level start to finish yet. To reach the bosses and the ending I used a dev-only
@@ -47,4 +49,4 @@ is on GitHub.
 - Mobile was tested in emulation only.
 - When the free Gemini tier is busy, the game falls back to the offline levels.
 
-**Next step:** add `GEMINI_API_KEY` in Vercel so the live levels are AI-designed. Then Harsh plays it and gives feedback.
+**Next step:** Harsh plays it and gives feedback.

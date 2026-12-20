@@ -29,7 +29,7 @@ import { buildLevel, type LevelData } from "./build";
 import { PAR_SECONDS, type PerformanceSummary } from "./game";
 import { HANDCRAFTED } from "./levels";
 import { buildArchitectQuery, retrieve } from "./rag/retrieve";
-import { validateLevel, type ValidationReport } from "./validate";
+import { finalizeLevel, validateLevel, type ValidationReport } from "./validate";
 
 export const BASE_DIFFICULTY: Record<CampaignWorld, number> = { lost: 2, frozen: 5, inferno: 8 };
 
@@ -416,6 +416,8 @@ export function repairAndValidate(
   let report: ValidationReport | null = null;
   for (let pass = 0; pass < 8; pass++) {
     level = buildLevel(bp);
+    const pruned = finalizeLevel(level);
+    if (pruned) repairs.push(`removed ${pruned} crystal${pruned > 1 ? "s" : ""} the jump simulation could not reach`);
     report = validateLevel(level, { requireMandatory: !forge });
     if (report.ok) return { ok: true, blueprint: bp, level, report, repairs, errors: [] };
     const i = report.failingSegment;

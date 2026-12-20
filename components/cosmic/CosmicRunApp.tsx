@@ -12,7 +12,7 @@ import { buildAcademy, buildLevel, type LevelData } from "@/sandbox/cosmic/build
 import { LIVES, performanceSummary, TUTORIAL_STAGES, type GameEvent, type GameState } from "@/sandbox/cosmic/game";
 import { WORLD_INFO } from "@/sandbox/cosmic/levels";
 import { adaptiveKnobs, offlineBlueprint } from "@/sandbox/cosmic/architect";
-import { validateLevel } from "@/sandbox/cosmic/validate";
+import { finalizeLevel, validateLevel } from "@/sandbox/cosmic/validate";
 import { GameCanvas, type GameHandle } from "./GameCanvas";
 import type { Controller, View } from "./engine/CosmicScene";
 import { EvidencePanel, Manual, Panel, PixelSprite, TexIcon, TouchControls, type LevelSourceInfo } from "./ui";
@@ -600,6 +600,7 @@ function safeBuild(bp: Blueprint, forge = false): LevelData | null {
   if (!parsed.ok) return null;
   try {
     const lv = buildLevel(parsed.blueprint);
+    finalizeLevel(lv); // same deterministic pass the server ran
     return validateLevel(lv, { requireMandatory: !forge }).ok ? lv : null;
   } catch {
     return null;

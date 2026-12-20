@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { adaptiveKnobs, architectPrompt, offlineBlueprint, repairAndValidate } from "@/sandbox/cosmic/architect";
 import { parseBlueprint } from "@/sandbox/cosmic/blueprint";
 import { buildLevel } from "@/sandbox/cosmic/build";
-import { validateLevel } from "@/sandbox/cosmic/validate";
+import { finalizeLevel, validateLevel } from "@/sandbox/cosmic/validate";
 import type { PerformanceSummary } from "@/sandbox/cosmic/game";
 
 const perf = (o: Partial<PerformanceSummary>): PerformanceSummary => ({
@@ -92,6 +92,26 @@ describe("model output is validated and repaired, never trusted", () => {
     expect(lv.arenas[0].floorY).toBeGreaterThanOrEqual(13 * 16);
     expect(validateLevel(lv, { requireMandatory: false }).ok).toBe(true);
   });
+  test("a few unreachable crystals are removed deterministically; many are not (validation then fails honestly)", () => {
+    const r = offlineBlueprint("lost");
+    const make = () => buildLevel(r.blueprint!);
+    // one crystal floating far above the map: unreachable
+    const a = make();
+    a.items.push({ id: 999001, kind: "crystal", x: 400, y: -200, secret: false });
+    expect(validateLevel(a).ok).toBe(false);
+    expect(finalizeLevel(a)).toBe(1);
+    expect(validateLevel(a).ok).toBe(true);
+    // deterministic: the same input gives the same result (server and client agree)
+    const b = make();
+    b.items.push({ id: 999001, kind: "crystal", x: 400, y: -200, secret: false });
+    finalizeLevel(b);
+    expect(b.items.map((i) => i.id)).toEqual(a.items.map((i) => i.id));
+    // too many unreachable crystals: nothing is hidden, the level stays invalid
+    const c = make();
+    for (let k = 0; k < 30; k++) c.items.push({ id: 998000 + k, kind: "crystal", x: 300 + k * 16, y: -200, secret: false });
+    expect(finalizeLevel(c)).toBe(0);
+    expect(validateLevel(c).ok).toBe(false);
+  }, 60_000);
   test("offline fallbacks always validate (with and without adaptation)", () => {
     for (const w of ["lost", "frozen", "inferno"] as const) {
       expect(offlineBlueprint(w).ok).toBe(true);

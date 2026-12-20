@@ -203,6 +203,8 @@ interface ReachResult {
   furthestX: number;
   /** tile indices touched by Astro's body on proven routes */
   coverage: Set<number>;
+  /** ids of required (non-secret) crystals no simulated route reaches */
+  unreachableCrystalIds: number[];
   reachedKeys: Set<string>;
 }
 
@@ -351,11 +353,13 @@ export function reachability(level: LevelData): ReachResult {
   // crystals: free-floating ones and those that pop out of bonus blocks don't count as required
   const required = level.items.filter((i) => (i.kind === "crystal" || i.kind === "bigCrystal") && !i.secret);
   let ok = 0;
+  const unreachableCrystalIds: number[] = [];
   for (const c of required) {
     const tx = Math.floor(c.x / TILE);
     const ty = Math.floor(c.y / TILE);
     const hit = [0, -1, 1].some((dy) => coverage.has((ty + dy) * g.w + tx)) || coverage.has(ty * g.w + tx - 1) || coverage.has(ty * g.w + tx + 1);
     if (hit) ok++;
+    else unreachableCrystalIds.push(c.id);
   }
 
   return {
@@ -372,6 +376,7 @@ export function reachability(level: LevelData): ReachResult {
     frames,
     furthestX,
     coverage,
+    unreachableCrystalIds,
     reachedKeys: reached,
   };
 }
@@ -384,4 +389,18 @@ export function blockContentsValid(level: LevelData) {
     const tx = key - ty * 100000;
     return blockKey(tx, ty) === key && tileAt(level.grid, tx, ty) === T.BONUS;
   });
+}
+
+/**
+ * Deterministic final pass shared by the server pipeline and the client re-check: removes the few required crystals
+ * that no simulated route can reach (at most 10% of them, minimum allowance 2). Anything beyond that is left in place
+ * so validation fails honestly. Returns how many were removed. Same input level → same result on server and client.
+ */
+export function finalizeLevel(level: LevelData): number {
+  const reach = reachability(level);
+  const ids = reach.unreachableCrystalIds;
+  if (!ids.length || ids.length > Math.max(2, Math.floor(reach.crystalsRequired * 0.1))) return 0;
+  const drop = new Set(ids);
+  level.items = level.items.filter((i) => !drop.has(i.id));
+  return ids.length;
 }
